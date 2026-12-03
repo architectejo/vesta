@@ -32,6 +32,8 @@ export interface DataTableProps<T> {
   searchPlaceholder?: string;
   /** Nom pluriel affiché dans « {n} {resultLabel} » (ex. « joueurs »). */
   resultLabel?: string;
+  /** Singulier de `resultLabel`, s'il ne s'obtient pas en retirant les « s » finaux. */
+  resultLabelSingular?: string;
   /** Emplacement pour un bouton « Filtres » propre à l'écran appelant. */
   filtersSlot?: ReactNode;
   activeFilterChips?: FilterChip[];
@@ -63,6 +65,14 @@ export interface DataTableProps<T> {
 
 const DEFAULT_PAGE_SIZE = 20;
 
+/** « mouvements affichés » -> « mouvement affiché » (accord pour 0 et 1). */
+function singularOf(label: string): string {
+  return label
+    .split(" ")
+    .map((word) => word.replace(/s$/, ""))
+    .join(" ");
+}
+
 export function DataTable<T>({
   columns,
   rows,
@@ -72,6 +82,7 @@ export function DataTable<T>({
   getSearchableText,
   searchPlaceholder = "Rechercher",
   resultLabel = "résultats",
+  resultLabelSingular,
   filtersSlot,
   activeFilterChips = [],
   onClearFilters,
@@ -226,7 +237,8 @@ export function DataTable<T>({
       ) : null}
 
       <p className="mb-2 text-xs text-text-muted">
-        {sortedRows.length} {resultLabel}
+        {sortedRows.length}{" "}
+        {sortedRows.length > 1 ? resultLabel : (resultLabelSingular ?? singularOf(resultLabel))}
       </p>
 
       <div className="relative">

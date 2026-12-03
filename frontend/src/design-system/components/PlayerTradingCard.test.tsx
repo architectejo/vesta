@@ -187,6 +187,31 @@ describe("PlayerTradingCard", () => {
     expect(screen.queryByRole("img", { name: /^Logo de/ })).not.toBeInTheDocument();
   });
 
+  it("taille « sm » : note, poste, numéro, puis prénom et nom sur des lignes distinctes (§3.6)", () => {
+    render(
+      <PlayerTradingCard
+        firstName={LONG_NAME_FIRST}
+        lastName={LONG_NAME_LAST}
+        positionLabel="Attaquant"
+        jerseyNumber={10}
+        overallRating={74}
+        size="sm"
+        motion="static"
+      />,
+    );
+    const figure = screen.getByRole("figure", { name: `Carte de joueur de ${LONG_NAME_FIRST} ${LONG_NAME_LAST}` });
+    expect(figure).toHaveClass("player-trading-card--sm");
+    expect(screen.getByText("Note globale : 74")).toBeInTheDocument();
+    expect(screen.getByText("Attaquant")).toBeInTheDocument();
+    expect(screen.getByText("n° 10")).toBeInTheDocument();
+    for (const part of [LONG_NAME_FIRST, LONG_NAME_LAST]) {
+      const node = screen.getByText(part);
+      expect(node).toHaveClass("player-trading-card__words");
+      expect(node.className).not.toMatch(/truncate|ellipsis/);
+    }
+    expect(figure.querySelector(".player-trading-card__left-parallax")).toBeNull();
+  });
+
   it("devient un bouton « Voir la fiche détaillée » quand onOpen est fourni", async () => {
     const onOpen = vi.fn();
     const user = userEvent.setup();

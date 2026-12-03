@@ -30,6 +30,17 @@ describe("DataTable", () => {
     expect(screen.getByText("3 joueurs")).toBeInTheDocument();
   });
 
+  it("accorde le compteur au singulier pour une seule ligne", () => {
+    const { rerender } = render(<DataTable columns={columns} rows={PLAYERS.slice(0, 1)} getRowId={(p) => p.id} />);
+    expect(screen.getByText("1 résultat")).toBeInTheDocument();
+    rerender(
+      <DataTable columns={columns} rows={PLAYERS.slice(0, 1)} getRowId={(p) => p.id} resultLabel="mouvements affichés" />,
+    );
+    expect(screen.getByText("1 mouvement affiché")).toBeInTheDocument();
+    rerender(<DataTable columns={columns} rows={PLAYERS.slice(0, 2)} getRowId={(p) => p.id} />);
+    expect(screen.getByText("2 résultats")).toBeInTheDocument();
+  });
+
   it("appelle onRowClick au clic sur une ligne", async () => {
     const onRowClick = vi.fn();
     const user = userEvent.setup();

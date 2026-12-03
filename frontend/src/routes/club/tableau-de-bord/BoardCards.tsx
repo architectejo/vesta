@@ -108,7 +108,7 @@ export function AttendanceBoardCard({ card, env, onOpen }: CardProps<AttendanceC
         unit="%"
         reference={
           rateNumber(card.average_rate) !== null
-            ? { value: rateNumber(card.average_rate) as number, label: `Moyenne ${rateText(card.average_rate)}` }
+            ? { value: rateNumber(card.average_rate) as number, label: "Moyenne" }
             : undefined
         }
       />

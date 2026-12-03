@@ -99,7 +99,7 @@ export function PlayerComparisonModal({
               {selected.map((player, index) => {
                 const card = cardQueries[index]?.data;
                 return (
-                  <div key={player.id} className="shrink-0">
+                  <div key={player.id} className="w-[168px] shrink-0">
                     {cardQueries[index]?.isLoading ? (
                       <Skeleton variant="player-card" className="w-[168px]" />
                     ) : card ? (

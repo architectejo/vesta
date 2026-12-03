@@ -357,7 +357,10 @@ export function PlayerCardsPage() {
     const grid = (
       <ul
         data-cards-grid
-        className={["grid gap-3", isDesktop ? "grid-cols-2 min-[1440px]:grid-cols-3" : "grid-cols-2 min-[600px]:grid-cols-3"].join(" ")}
+        className={[
+          "player-card-grid grid items-start gap-3",
+          isDesktop ? "min-[1440px]:[--card-columns:3]" : "min-[600px]:[--card-columns:3]",
+        ].join(" ")}
       >
         {rows.map((row) => {
           const isPicked = picked.some((p) => p.id === row.membership_id);
@@ -407,8 +410,8 @@ export function PlayerCardsPage() {
     );
     body = isDesktop ? (
       <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-5 max-h-[calc(100vh-14rem)] overflow-y-auto pr-1">{grid}</div>
-        <div className="col-span-7">
+        <div className="col-span-5 min-w-0 max-h-[calc(100vh-14rem)] overflow-y-auto pr-1">{grid}</div>
+        <div className="col-span-7 min-w-0">
           <div className="sticky top-24">
             {selectedRow ? (
               <PlayerDetail

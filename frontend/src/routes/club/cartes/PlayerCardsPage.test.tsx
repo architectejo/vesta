@@ -137,7 +137,7 @@ describe("PlayerCardsPage", () => {
     vi.mocked(listPlayerCards).mockResolvedValue(page([row(1, "Aimé", "Kalonji")]));
     const user = userEvent.setup();
     renderPage();
-    await screen.findByText(/Aimé Kalonji/);
+    await screen.findByRole("button", { name: "Voir la fiche détaillée de Aimé Kalonji" });
 
     await user.type(screen.getByRole("searchbox", { name: "Nom ou numéro" }), "kal");
     await waitFor(() =>
@@ -160,7 +160,7 @@ describe("PlayerCardsPage", () => {
       .mockResolvedValueOnce(page([row(2, "Jean", "Kabila"), row(3, "Paul", "Makasi")], { count: 3, offset: 2, limit: 2 }));
     const user = userEvent.setup();
     renderPage();
-    await screen.findByText(/Aimé Kalonji/);
+    await screen.findByRole("button", { name: "Voir la fiche détaillée de Aimé Kalonji" });
     expect(screen.getByText("2 sur 3 joueurs")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Voir plus" }));
     await screen.findByRole("button", { name: /Paul Makasi/ });
@@ -172,7 +172,7 @@ describe("PlayerCardsPage", () => {
     vi.mocked(listPlayerCards).mockResolvedValue(page([row(1, "Aimé", "Kalonji")]));
     const user = userEvent.setup();
     const first = renderPage();
-    await screen.findByText(/Aimé Kalonji/);
+    await screen.findByRole("button", { name: "Voir la fiche détaillée de Aimé Kalonji" });
     await user.click(screen.getByRole("button", { name: "Filtres" }));
     expect(screen.queryByText("Disponibilité")).not.toBeInTheDocument();
     expect(screen.queryByText("Indisponible")).not.toBeInTheDocument();
@@ -199,7 +199,7 @@ describe("PlayerCardsPage", () => {
       page([row(1, "Aimé", "Kalonji", { stats: { ...row(1, "A", "B").stats, attendance_rate: null, average_rating: null }, recent_ratings: [] })]),
     );
     renderPage();
-    await screen.findByText(/Aimé Kalonji/);
+    await screen.findByRole("button", { name: "Voir la fiche détaillée de Aimé Kalonji" });
     expect(screen.getByText(/présence —\s*· note —/)).toBeInTheDocument();
     expect(screen.queryByText(/Dernières notes/)).not.toBeInTheDocument();
   });
@@ -214,7 +214,7 @@ describe("PlayerCardsPage", () => {
     const user = userEvent.setup();
     const second = renderPage();
     await user.click(await screen.findByRole("button", { name: "Réessayer" }));
-    expect(await screen.findByText(/Aimé Kalonji/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Voir la fiche détaillée de Aimé Kalonji" })).toBeInTheDocument();
     second.unmount();
 
     vi.mocked(listPlayerCards).mockRejectedValue(
@@ -281,7 +281,7 @@ describe("PlayerCardsPage", () => {
     vi.mocked(listPlayerCards).mockResolvedValue(page([row(1, "Aimé", "Kalonji")]));
     const user = userEvent.setup();
     renderPage();
-    await screen.findByText(/Aimé Kalonji/);
+    await screen.findByRole("button", { name: "Voir la fiche détaillée de Aimé Kalonji" });
     await user.click(screen.getByRole("button", { name: "Tableau" }));
     const table = await screen.findByRole("table");
     expect(within(table).getByRole("columnheader", { name: /Passes décisives/ })).toBeInTheDocument();
@@ -313,7 +313,7 @@ describe("PlayerCardsPage", () => {
     vi.mocked(comparePlayers).mockResolvedValue(response);
     const user = userEvent.setup();
     renderPage();
-    await screen.findByText(/Aimé Kalonji/);
+    await screen.findByRole("button", { name: "Voir la fiche détaillée de Aimé Kalonji" });
     await user.click(screen.getByRole("button", { name: "Comparer" }));
     for (const name of ["Aimé Kalonji", "Jean Kabila", "Paul Makasi"]) {
       await user.click(screen.getByRole("checkbox", { name: `Comparer ${name}` }));
@@ -331,7 +331,7 @@ describe("PlayerCardsPage", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     vi.mocked(listPlayerCards).mockResolvedValue(page([row(1, "Aimé", "Kalonji")]));
     renderPage();
-    await screen.findByText(/Aimé Kalonji/);
+    await screen.findByRole("button", { name: "Voir la fiche détaillée de Aimé Kalonji" });
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   });

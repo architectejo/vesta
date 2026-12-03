@@ -105,7 +105,7 @@ export function PlayerCardModal({
             <EmptyState variant="error" actionLabel="Réessayer" onAction={() => void cardQuery.refetch()} />
           )
         ) : card ? (
-          <div className="space-y-4 sm:grid sm:grid-cols-[280px_1fr] sm:items-start sm:gap-6 sm:space-y-0">
+          <div className="space-y-4 sm:grid sm:grid-cols-[280px_minmax(0,1fr)] sm:items-start sm:gap-6 sm:space-y-0">
             <PlayerTradingCard
               firstName={card.first_name}
               lastName={card.last_name}

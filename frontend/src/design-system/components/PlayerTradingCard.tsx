@@ -72,7 +72,11 @@ export interface PlayerTradingCardProps {
   stats?: PlayerTradingCardStats | null;
   /** « Saison {saison} » sous la carte, hors cadre (B2.3). */
   seasonLabel?: string;
-  /** `"md"` (280 px, défaut) ou `"sm"` (168 px, comparaison : note, photo, nom, poste seulement, B2.1). */
+  /**
+   * `"md"` (280 px, défaut) ou `"sm"` (fluide de 132 à 168 px selon son
+   * conteneur, toujours empilée : note et poste, photo, prénom puis nom ;
+   * club-cartes-joueurs.md §3.6).
+   */
   size?: PlayerTradingCardSize;
   /** Fourni : la carte devient un bouton « Voir la fiche détaillée de {prénom} {nom} » (B2.5). */
   onOpen?: () => void;
@@ -156,7 +160,9 @@ export function PlayerTradingCard({
   const showPhoto = Boolean(photoUrl) && !photoFailed;
   const isPartieB = overallRating !== undefined;
   const isSmall = size === "sm";
-  const photoSizePx = isSmall ? 88 : 152;
+  const hasJerseyNumber = jerseyNumber !== null && jerseyNumber !== undefined;
+  // Amplitude totale de la parallaxe de la photo : ± 4 px en `sm`, ± 6 px en `md`.
+  const photoParallaxPx = isSmall ? 8 : 12;
 
   const tiltRef = useRef<HTMLDivElement | null>(null);
   const photoRef = useRef<HTMLDivElement | null>(null);
@@ -193,8 +199,8 @@ export function PlayerTradingCard({
         const relX = x - 0.5;
         const relY = y - 0.5;
         if (photoRef.current) {
-          photoRef.current.style.setProperty("--photo-tx", `${(relX * 12).toFixed(1)}px`);
-          photoRef.current.style.setProperty("--photo-ty", `${(relY * 12).toFixed(1)}px`);
+          photoRef.current.style.setProperty("--photo-tx", `${(relX * photoParallaxPx).toFixed(1)}px`);
+          photoRef.current.style.setProperty("--photo-ty", `${(relY * photoParallaxPx).toFixed(1)}px`);
         }
         if (leftColRef.current) {
           leftColRef.current.style.setProperty("--left-tx", `${(relX * 6).toFixed(1)}px`);
@@ -231,7 +237,7 @@ export function PlayerTradingCard({
       node.removeEventListener("pointerleave", handlePointerLeave);
       if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
     };
-  }, [motion]);
+  }, [motion, photoParallaxPx]);
 
   const tiltClassName = [
     "player-trading-card__tilt",
@@ -240,7 +246,76 @@ export function PlayerTradingCard({
     .filter(Boolean)
     .join(" ");
 
-  const nameBandPrefix = isPartieB && jerseyNumber !== null && jerseyNumber !== undefined ? `n° ${jerseyNumber} · ` : "";
+  const nameBandPrefix = isPartieB && hasJerseyNumber ? `n° ${jerseyNumber} · ` : "";
+
+  const ratingContent =
+    overallRating !== null ? (
+      <>
+        <span aria-hidden="true">{overallRating}</span>
+        <span className="sr-only">Note globale : {overallRating}</span>
+      </>
+    ) : (
+      <>
+        <span aria-hidden="true">—</span>
+        <span className="sr-only">Note globale : pas encore de donnée</span>
+      </>
+    );
+
+  const photoContent = showPhoto ? (
+    <img
+      src={photoUrl ?? undefined}
+      alt={`Photo de ${fullName}`}
+      loading="lazy"
+      decoding="async"
+      onError={() => setPhotoFailed(true)}
+      className={["h-full w-full object-cover", isSmall ? "object-[center_20%]" : ""].join(" ")}
+    />
+  ) : (
+    <div
+      role="img"
+      aria-label={`Photo de ${fullName}`}
+      className="flex h-full w-full items-center justify-center"
+      style={{ backgroundColor: "var(--color-player-card-band-bg)" }}
+    >
+      <PlayerSilhouette />
+    </div>
+  );
+
+  /* Petite carte (club-cartes-joueurs.md §3.6) : toujours empilée, sans colonne gauche. */
+  const smallContent = (
+    <div className="player-trading-card__content flex flex-col px-2.5 pb-3.5 pt-2.5">
+      <div className="flex min-h-7 items-baseline justify-between gap-1.5">
+        <p className="shrink-0 text-xl font-bold tabular-nums" style={{ color: "var(--color-player-card-fg)" }}>
+          {isPartieB ? ratingContent : null}
+        </p>
+        <div className="min-w-0 text-right text-[13px] leading-4" style={{ color: "var(--color-player-card-fg-muted)" }}>
+          <p className="player-trading-card__words font-semibold">{positionLabel || "Poste non renseigné"}</p>
+          {hasJerseyNumber ? <p className="tabular-nums">n° {jerseyNumber}</p> : null}
+        </div>
+      </div>
+
+      <div
+        ref={photoRef}
+        data-card-photo
+        className="player-trading-card__photo-parallax relative mx-auto mt-1.5 aspect-square w-full max-w-[112px] shrink-0 overflow-hidden rounded-[8px]"
+        style={{ border: "2px solid var(--color-player-card-frame)" }}
+      >
+        {photoContent}
+      </div>
+
+      <div
+        className="mt-2 rounded-[4px] px-2 py-1.5 text-center"
+        style={{ backgroundColor: "var(--color-player-card-band-bg)", color: "var(--color-player-card-band-fg)" }}
+      >
+        <p data-card-name className="player-trading-card__words text-[13px] font-semibold leading-4">
+          {firstName}
+        </p>
+        <p data-card-name className="player-trading-card__words text-sm font-bold leading-[18px]">
+          {lastName}
+        </p>
+      </div>
+    </div>
+  );
 
   const cardInner = (
     <div ref={tiltRef} className={tiltClassName}>
@@ -252,122 +327,92 @@ export function PlayerTradingCard({
         ) : null}
         <div className="player-trading-card__reflect" aria-hidden="true" />
 
-        <div className="player-trading-card__content flex flex-col p-3.5">
-          <div className="flex gap-3">
-            <div
-              ref={leftColRef}
-              className="player-trading-card__left-parallax flex w-[72px] shrink-0 flex-col"
-            >
-              {isPartieB ? (
-                <p className="text-2xl font-bold tabular-nums" style={{ color: "var(--color-player-card-fg)" }}>
-                  {overallRating !== null ? (
-                    <>
-                      <span aria-hidden="true">{overallRating}</span>
-                      <span className="sr-only">Note globale : {overallRating}</span>
-                    </>
-                  ) : (
-                    <>
-                      <span aria-hidden="true">—</span>
-                      <span className="sr-only">Note globale : pas encore de donnée</span>
-                    </>
-                  )}
-                </p>
-              ) : jerseyNumber !== null && jerseyNumber !== undefined ? (
+        {isSmall ? (
+          smallContent
+        ) : (
+          <div className="player-trading-card__content flex flex-col p-3.5">
+            <div className="flex gap-3">
+              <div
+                ref={leftColRef}
+                className="player-trading-card__left-parallax flex w-[72px] shrink-0 flex-col"
+              >
+                {isPartieB ? (
+                  <p className="text-2xl font-bold tabular-nums" style={{ color: "var(--color-player-card-fg)" }}>
+                    {ratingContent}
+                  </p>
+                ) : hasJerseyNumber ? (
+                  <p
+                    className="text-2xl font-bold tabular-nums"
+                    style={{ color: "var(--color-player-card-fg)" }}
+                  >
+                    <span aria-hidden="true">{jerseyNumber}</span>
+                    <span className="sr-only">Numéro {jerseyNumber}</span>
+                  </p>
+                ) : null}
                 <p
-                  className="text-2xl font-bold tabular-nums"
-                  style={{ color: "var(--color-player-card-fg)" }}
+                  className="mt-1 break-words text-[13px] font-semibold"
+                  style={{ color: "var(--color-player-card-fg-muted)" }}
                 >
-                  <span aria-hidden="true">{jerseyNumber}</span>
-                  <span className="sr-only">Numéro {jerseyNumber}</span>
+                  {positionLabel || "Poste non renseigné"}
                 </p>
-              ) : null}
-              <p
-                className="mt-1 break-words text-[13px] font-semibold"
-                style={{ color: "var(--color-player-card-fg-muted)" }}
-              >
-                {positionLabel || "Poste non renseigné"}
-              </p>
-              {!isSmall ? (
-                <>
+                <span
+                  aria-hidden="true"
+                  className="mt-2 h-px w-6"
+                  style={{ backgroundColor: "var(--color-player-card-fg-muted)" }}
+                />
+                {clubLogoUrl ? (
                   <span
-                    aria-hidden="true"
-                    className="mt-2 h-px w-6"
-                    style={{ backgroundColor: "var(--color-player-card-fg-muted)" }}
-                  />
-                  {clubLogoUrl ? (
-                    <span
-                      className="mt-2 inline-flex h-8 w-8 items-center justify-center rounded-full"
-                      style={{ backgroundColor: "var(--color-surface)" }}
-                    >
-                      <img
-                        src={clubLogoUrl}
-                        alt={`Logo de ${clubName}`}
-                        className="h-7 w-7 rounded-full object-contain"
-                      />
-                    </span>
-                  ) : null}
-                </>
-              ) : null}
+                    className="mt-2 inline-flex h-8 w-8 items-center justify-center rounded-full"
+                    style={{ backgroundColor: "var(--color-surface)" }}
+                  >
+                    <img
+                      src={clubLogoUrl}
+                      alt={`Logo de ${clubName}`}
+                      className="h-7 w-7 rounded-full object-contain"
+                    />
+                  </span>
+                ) : null}
+              </div>
+
+              <div
+                ref={photoRef}
+                className="player-trading-card__photo-parallax relative shrink-0 overflow-hidden rounded-[10px]"
+                style={{
+                  border: "2px solid var(--color-player-card-frame)",
+                  height: 152,
+                  width: 152,
+                }}
+              >
+                {photoContent}
+              </div>
             </div>
 
             <div
-              ref={photoRef}
-              className="player-trading-card__photo-parallax relative shrink-0 overflow-hidden rounded-[10px]"
-              style={{
-                border: "2px solid var(--color-player-card-frame)",
-                height: photoSizePx,
-                width: photoSizePx,
-              }}
+              className="mt-3 rounded-[4px] px-3 py-2 text-center"
+              style={{ backgroundColor: "var(--color-player-card-band-bg)" }}
             >
-              {showPhoto ? (
-                <img
-                  src={photoUrl ?? undefined}
-                  alt={`Photo de ${fullName}`}
-                  loading="lazy"
-                  decoding="async"
-                  onError={() => setPhotoFailed(true)}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div
-                  role="img"
-                  aria-label={`Photo de ${fullName}`}
-                  className="flex h-full w-full items-center justify-center"
-                  style={{ backgroundColor: "var(--color-player-card-band-bg)" }}
-                >
-                  <PlayerSilhouette />
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div
-            className="mt-3 rounded-[4px] px-3 py-2 text-center"
-            style={{ backgroundColor: "var(--color-player-card-band-bg)" }}
-          >
-            <p
-              className="text-lg font-bold"
-              style={{
-                color: "var(--color-player-card-band-fg)",
-                textWrap: "balance",
-                overflowWrap: "anywhere",
-              }}
-            >
-              {nameBandPrefix}
-              {fullName}
-            </p>
-            {positionDetail && !isSmall ? (
               <p
-                className="mt-0.5 break-words text-[13px] opacity-80"
-                style={{ color: "var(--color-player-card-band-fg)" }}
+                className="text-lg font-bold"
+                style={{
+                  color: "var(--color-player-card-band-fg)",
+                  textWrap: "balance",
+                  overflowWrap: "anywhere",
+                }}
               >
-                {positionDetail}
+                {nameBandPrefix}
+                {fullName}
               </p>
-            ) : null}
-          </div>
+              {positionDetail ? (
+                <p
+                  className="mt-0.5 break-words text-[13px] opacity-80"
+                  style={{ color: "var(--color-player-card-band-fg)" }}
+                >
+                  {positionDetail}
+                </p>
+              ) : null}
+            </div>
 
-          {!isSmall ? (
-            stats ? (
+            {stats ? (
               <dl className="mt-3 mb-[18px] grid grid-cols-2 gap-x-2 gap-y-2">
                 {(
                   [
@@ -410,14 +455,15 @@ export function PlayerTradingCard({
                   Statistiques à venir
                 </span>
               </div>
-            )
-          ) : null}
-        </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
 
   const paletteStyle = paletteStyleVars(palette);
+  const sizeClassName = isSmall ? "player-trading-card--sm" : "";
 
   return (
     <>
@@ -426,7 +472,7 @@ export function PlayerTradingCard({
           type="button"
           onClick={onOpen}
           aria-label={`Voir la fiche détaillée de ${fullName}`}
-          className={["player-trading-card mx-auto block text-left", className].join(" ")}
+          className={["player-trading-card mx-auto block text-left", sizeClassName, className].join(" ")}
           style={paletteStyle}
         >
           {cardInner}
@@ -434,7 +480,7 @@ export function PlayerTradingCard({
       ) : (
         <figure
           aria-label={`Carte de joueur de ${fullName}`}
-          className={["player-trading-card mx-auto", className].join(" ")}
+          className={["player-trading-card mx-auto", sizeClassName, className].join(" ")}
           style={paletteStyle}
         >
           {cardInner}

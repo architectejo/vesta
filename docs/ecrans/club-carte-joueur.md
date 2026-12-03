@@ -234,7 +234,7 @@ Les zéros sont de vraies valeurs ; « — » signifie « pas encore de donnée 
 | --- | --- |
 | `overallRating` | Nombre ou `null` |
 | `stats` | Objet B1 ou `null`. `null` : pied de la partie A (« Statistiques à venir ») |
-| `size` | `"md"` (280 px, défaut) ou `"sm"` (168 px, comparaison, sans grille : note, photo, nom, poste) |
+| `size` | `"md"` (280 px, défaut) ou `"sm"` (fluide de 132 à 168 px, comparaison et grille des cartes, toujours empilée, sans grille : note, poste, numéro, photo, prénom et nom ; mise en page : `club-cartes-joueurs.md` §3.6) |
 | `onOpen` | Si fourni : la carte devient un bouton « Voir la fiche détaillée de {prénom} {nom} » |
 | `palette` | Tokens de couleur d'un **autre club** (comparaison entre clubs, B3), dérivés par la même fonction qu'en A6 et posés en variables sur la carte seule |
 

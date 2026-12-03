@@ -116,7 +116,7 @@ export function CardsComparisonModal({
             <div className="flex gap-3 overflow-x-auto pb-2">
               {columns.map(({ player, data }) =>
                 data?.consultable ? (
-                  <div key={player.id} className="shrink-0">
+                  <div key={player.id} className="w-[168px] shrink-0">
                     <PlayerTradingCard
                       size="sm"
                       motion="static"

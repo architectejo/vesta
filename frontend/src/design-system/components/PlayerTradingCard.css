@@ -16,6 +16,31 @@
   perspective: 900px;
 }
 
+/* Petite carte (club-cartes-joueurs.md §3.6) : fluide, 168 px au plus. Le
+   minimum de 132 px est tenu par les conteneurs (grille, bande de comparaison). */
+.player-trading-card--sm {
+  width: 100%;
+  max-width: 168px;
+}
+
+/* Coupure entre les mots ou après un trait d'union ; seul un mot trop long
+   pour la ligne est coupé par syllabe (`lang="fr"` hérité de la page). */
+.player-trading-card__words {
+  word-break: normal;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  -webkit-hyphens: auto;
+  hyphens: auto;
+  hyphenate-limit-chars: 11;
+}
+
+/* Grille de petites cartes : `--card-columns` colonnes au plus, une de moins
+   dès qu'une cellule (carte de 132 px + 2 × 4 px) ne tiendrait plus. */
+.player-card-grid {
+  --card-column-width: calc((100% - (var(--card-columns, 2) - 1) * 0.75rem) / var(--card-columns, 2));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(140px, var(--card-column-width))), 1fr));
+}
+
 .player-trading-card__tilt {
   /*
    * `overflow: hidden` n'a ici aucun effet visuel voulu (aucun descendant
@@ -68,6 +93,19 @@
     50% 100%,
     0 calc(100% - 10px),
     0 18px
+  );
+}
+
+/* Petite carte : coins de 14 px et pointe de 8 px (§3.6). */
+.player-trading-card--sm .player-trading-card__shape {
+  clip-path: polygon(
+    14px 0,
+    calc(100% - 14px) 0,
+    100% 14px,
+    100% calc(100% - 8px),
+    50% 100%,
+    0 calc(100% - 8px),
+    0 14px
   );
 }
 

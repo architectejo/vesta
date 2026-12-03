@@ -5,7 +5,9 @@ import { availabilityBadge, toCardStats } from "./playerCardFormat";
 
 /**
  * Carte `md` et ses statistiques (club-cartes-joueurs.md §3.2 et §4.1).
- * `side` : carte à gauche, statistiques à droite (ordinateur, sans modale) ;
+ * `side` : carte à gauche, statistiques à droite (ordinateur, sans modale),
+ * ou sous la carte quand le panneau est trop étroit (retour à la ligne selon
+ * la largeur réellement disponible, barre latérale déduite) ;
  * `stacked` : statistiques sous la carte (fiche mobile).
  */
 export function PlayerDetail({
@@ -22,8 +24,8 @@ export function PlayerDetail({
   const branding = useClubBranding();
   const badge = row.availability ? availabilityBadge(row.availability) : null;
   return (
-    <div className={layout === "side" ? "grid grid-cols-[280px_1fr] items-start gap-4" : "space-y-3"}>
-      <div>
+    <div className={layout === "side" ? "flex min-w-0 flex-wrap items-start gap-4" : "space-y-3"}>
+      <div className={layout === "side" ? "mx-auto w-[280px] max-w-full shrink-0" : undefined}>
         <PlayerTradingCard
           firstName={row.first_name}
           lastName={row.last_name}
@@ -43,12 +45,14 @@ export function PlayerDetail({
           </p>
         ) : null}
       </div>
-      <PlayerStatsPanel
-        membershipId={row.membership_id}
-        firstName={row.first_name}
-        lastName={row.last_name}
-        seasonId={seasonId}
-      />
+      <div className={layout === "side" ? "min-w-0 flex-[1_1_260px] break-words" : "min-w-0"}>
+        <PlayerStatsPanel
+          membershipId={row.membership_id}
+          firstName={row.first_name}
+          lastName={row.last_name}
+          seasonId={seasonId}
+        />
+      </div>
     </div>
   );
 }

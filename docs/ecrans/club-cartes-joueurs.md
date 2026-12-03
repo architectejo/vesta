@@ -117,6 +117,58 @@ Mise en page maître-détail, sans modale :
 └────────────────────────┴─────────────────────────────────────────┘
 ```
 
+### 3.6 Petite carte `sm` : mise en page (précision du 03/12/2026)
+
+**Défaut constaté** (captures `frontend/test-results/cartes-*.png`) : la carte `sm` reprend la disposition de la carte `md` (colonne gauche 72 px + écart 12 px + photo 88 px + marges, soit environ 206 px de large) dans une cellule de 135 à 160 px. La photo est rognée à 360 px et à 1024 px, et le nom en 18 px avec `overflow-wrap: anywhere` est coupé au milieu d'un mot.
+
+**Règle** : la carte `sm` n'a **jamais** de colonne gauche. Elle est toujours **empilée** (une seule colonne), quelle que soit sa largeur : la disposition côte à côte ne tient qu'à partir de 210 px environ, largeur que la carte `sm` n'atteint jamais. Cette règle vaut partout où `size="sm"` est utilisé (grille de cette page et comparaison B3 de `club-carte-joueur.md`).
+
+**Largeur** : fluide, **de 132 à 168 px** (`width: 100%` de la cellule, `max-width: 168px`, centrée). Si une cellule de grille descend sous 132 px, la grille passe à une colonne de moins (au lieu de rogner la carte). Repères : 360 px → environ 158 px ; 1024 px (colonne 5/12) → environ 140 px.
+
+**Ordre et tailles, de haut en bas** (largeur utile = largeur de la carte − 6 px de cadre − 2 × 10 px de marge intérieure, soit **106 à 142 px**) :
+
+| # | Élément | Valeurs |
+| --- | --- | --- |
+| 1 | Ligne du haut (hauteur 28 px), `flex`, `justify-between`, `align-items: baseline`, écart 6 px | **À gauche** : note globale (« 74 » ou « — »), 20 px, gras, chiffres tabulaires, `--color-player-card-fg`. **À droite**, alignés à droite, sur 1 ou 2 lignes : le poste (« Attaquant », « Poste non renseigné »), 13 px, demi-gras, interligne 16 px, `--color-player-card-fg-muted`, coupure **seulement entre les mots** ; dessous, le numéro « n° 10 » (13 px, chiffres tabulaires) s'il existe. |
+| 2 | Photo | **Sous la ligne du haut**, écart 6 px, centrée ; carrée : `width: min(100%, 112px)`, `aspect-ratio: 1 / 1` (106 à 112 px de côté) ; bordure 2 px `--color-player-card-frame`, rayon 8 px ; `object-fit: cover`, `object-position: center 20%` (le visage reste dans le cadre) ; silhouette sans photo (A4.4) ; taille réservée avant chargement. |
+| 3 | Bandeau du nom | Écart 8 px sous la photo ; `--color-player-card-band-bg`, rayon 4 px, marge intérieure 6 px × 8 px, texte centré. **Ligne 1 : prénom**, 13 px, demi-gras, interligne 16 px. **Ligne(s) suivante(s) : nom**, 14 px, gras, interligne 18 px. Pas de majuscules forcées (elles élargissent le texte). |
+| 4 | Pied | Marge basse 14 px (la pointe basse de la silhouette mange 8 px, le bandeau ne doit pas y entrer). Rien d'autre : ni grille des six indicateurs, ni logo, ni poste précis (la bande de statistiques est **sous** la carte, §3.1). |
+
+Hauteur obtenue : environ **220 à 240 px** selon la longueur du nom (hauteur automatique, A4.2 ; jamais de hauteur fixe). Dans une rangée de la grille, les cartes s'alignent en haut ; la bande de statistiques suit chaque carte.
+
+**Silhouette en `sm`** : coins biseautés de **14 px** (au lieu de 18), pointe basse de **8 px** (au lieu de 10), pour ne pas mordre la note ni le bandeau sur une carte étroite.
+
+**Coupure du nom (règle à respecter à la lettre)** :
+
+- on ne coupe **qu'entre deux mots** ou **après un trait d'union** (« Jean- / Christophe ») : `word-break: normal`, `overflow-wrap: break-word` (jamais `anywhere`, qui autorise la coupure au milieu d'un mot dès que la ligne est étroite) ; `text-wrap: balance` pour équilibrer les lignes ;
+- un mot seul plus long que la ligne (plus de 13 caractères environ à 106 px) est coupé **avec un trait d'union à une frontière de syllabe** : `hyphens: auto` sur l'élément, avec `lang="fr"` (hérité de `<html lang="fr">`, à vérifier) ; c'est le seul cas de coupure dans un mot ;
+- prénom : 2 lignes au plus ; nom : 3 lignes au plus ; **aucune troncature** par points de suspension (le nom est l'identité du joueur) ; au-delà, la carte grandit ;
+- le nom complet reste dans le nom accessible de la carte (« Voir la fiche détaillée de {prénom} {nom} », B2.5).
+
+**Mouvement** : inclinaison et reflet inchangés (A5) ; en `sm`, parallaxe de la photo limitée à ± 4 px (au lieu de ± 6 px), aucune parallaxe sur la ligne du haut.
+
+**Thèmes** : seuls les tokens `--color-player-card-*` sont utilisés (A6) ; aucun changement de couleur. Contraste de la note et du nom sur leur fond vérifié en Classic, Clair et Sombre (≥ 4,5:1).
+
+**Maquette `sm` à 140 px** :
+
+```
+ ╱‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾╲
+│ 74    Attaquant │ 20 px / 13 px
+│          n° 10  │ 13 px
+│ ┌─────────────┐ │
+│ │             │ │
+│ │    photo    │ │ 112 × 112 (min 106)
+│ │             │ │
+│ └─────────────┘ │
+│ ┌─────────────┐ │
+│ │    Jean-    │ │ prénom 13 px, coupé
+│ │  Christophe │ │ après le trait d'union
+│ │   Mukendi   │ │ nom 14 px gras,
+│ │  Tshibangu  │ │ coupé entre les mots
+│ └─────────────┘ │
+ ╲_______╱‾╲_____╱  pointe 8 px, marge 14 px
+```
+
 ## 4. Modales et panneau
 
 ### 4.1 « Fiche du joueur » (mobile) — modale `lg`, plein écran
@@ -167,7 +219,7 @@ Toutes calculées par l'API, pour la saison choisie (`season_label` toujours aff
 
 ## 6. Mobile (360 px) et ordinateur — vérifications
 
-- 360 px : 2 cartes par ligne sans débordement ; nom de 40 caractères sur 2 lignes sans coupure dans la carte `sm` ; bande de statistiques sur 2 lignes au plus ; aucun défilement horizontal de la page (seul le tableau défile dans son cadre).
+- 360 px **et 1024 px** : 2 cartes par ligne sans débordement, photo entière (non rognée) ; nom de 40 caractères sans coupure au milieu d'un mot ni troncature dans la carte `sm` (prénom 2 lignes au plus, nom 3 lignes au plus, §3.6) ; bande de statistiques sur 2 lignes au plus ; aucun défilement horizontal de la page (seul le tableau défile dans son cadre).
 - Thèmes Classic, Clair et Sombre : la carte suit les tokens de `club-carte-joueur.md` A6 ; la bande de statistiques est hors de la carte, sur `--color-surface`, en `--color-text`.
 - Images : 24 photos par page ; chargement différé (`loading="lazy"`), taille réservée. Proposition (`club-carte-joueur.md` point ouvert 9) : vignette servie par l'API (`photo_thumb`, 320 px) pour la grille, original seulement dans la carte `md`.
 - ≥ 1024 px : panneau collant ; la carte `md` et les statistiques tiennent dans la hauteur d'un écran de 768 px (radar 240 px).

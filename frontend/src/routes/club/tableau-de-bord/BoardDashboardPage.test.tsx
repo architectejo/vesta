@@ -209,6 +209,8 @@ describe("BoardDashboardPage", () => {
 
     expect(await screen.findByRole("heading", { name: "Tableau de bord du club" })).toBeInTheDocument();
     expect(screen.getByText(/74\s%\sde présence moyenne/)).toBeInTheDocument();
+    // Légende de la ligne de référence : le pourcentage n'est écrit qu'une fois.
+    expect(screen.getByText(/^Moyenne 74\s%$/)).toBeInTheDocument();
     expect(screen.getByText(/82\s%\srecouvré/)).toBeInTheDocument();
     expect(screen.getByText(/^1\s240 USD encaissés$/)).toBeInTheDocument();
     expect(screen.getByText(/Caisse disponible : 860 USD/)).toBeInTheDocument();
