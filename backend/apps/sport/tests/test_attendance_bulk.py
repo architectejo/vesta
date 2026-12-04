@@ -15,6 +15,7 @@ from rest_framework import status
 
 from apps.audit.models import AuditLog
 from apps.clubs.models import MembershipRole
+from apps.core.tests.clock import club_today
 from apps.sport import services
 from apps.sport.models import Attendance, TeamAssignment
 from apps.sport.tests.conftest import client_for, make_member
@@ -230,7 +231,7 @@ def test_excuse_requires_reason(ctx, session):
 
 
 def test_midnight_lock_refuses_whole_batch_but_not_superuser_rule(ctx):
-    yesterday = datetime.date.today() - datetime.timedelta(days=3)
+    yesterday = club_today() - datetime.timedelta(days=3)
     session = SessionFactory(club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=yesterday)
     response = _arrive(client_for(ctx.coach.user), session, ctx.player)
     assert response.status_code == status.HTTP_409_CONFLICT

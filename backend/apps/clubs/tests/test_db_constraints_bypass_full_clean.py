@@ -39,6 +39,7 @@ from apps.clubs.tests.factories import (
     PresidencyTransferFactory,
     SeasonFactory,
 )
+from apps.core.tests.clock import club_today
 
 
 @pytest.mark.django_db
@@ -55,7 +56,7 @@ class TestContraintesCheckToujoursActivesEnBaseMalgreLeContournementDeFullClean:
         membership = MembershipFactory(left_on=None, left_reason="")
 
         with pytest.raises(IntegrityError):
-            Membership.all_objects.filter(pk=membership.pk).update(left_on=timezone.now().date())
+            Membership.all_objects.filter(pk=membership.pk).update(left_on=club_today())
 
     def test_membership_jersey_number_range_toujours_applique_par_la_base(self):
         membership = MembershipFactory(jersey_number=10)

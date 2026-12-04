@@ -20,6 +20,7 @@ import pytest
 from django.utils import timezone
 
 from apps.audit.models import AuditLog
+from apps.core.tests.clock import club_today
 from apps.sport import services
 from apps.sport.models import Attendance, Match, TacticalPlan
 from apps.sport.tests.factories import MatchFactory, SessionFactory
@@ -61,7 +62,7 @@ def test_update_session_changes_fields_and_is_journalized(ctx):
 
 
 def test_update_session_is_blocked_once_locked(ctx):
-    yesterday = timezone.now().date() - datetime.timedelta(days=1)
+    yesterday = club_today() - datetime.timedelta(days=1)
     session = SessionFactory(
         club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=yesterday
     )
@@ -131,7 +132,7 @@ def test_update_match_ignores_opponent_change_for_accepted_challenge(ctx, other_
 
 
 def test_update_match_is_blocked_once_locked(ctx):
-    yesterday = timezone.now().date() - datetime.timedelta(days=1)
+    yesterday = club_today() - datetime.timedelta(days=1)
     match = MatchFactory(club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=yesterday)
 
     with pytest.raises(services.EventLockedError):
@@ -180,7 +181,7 @@ def test_mark_match_arrival_late_after_kickoff_creates_no_team_assignment(ctx):
 
 
 def test_mark_match_arrival_is_blocked_once_locked(ctx):
-    yesterday = timezone.now().date() - datetime.timedelta(days=1)
+    yesterday = club_today() - datetime.timedelta(days=1)
     match = MatchFactory(club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=yesterday)
 
     with pytest.raises(services.EventLockedError):

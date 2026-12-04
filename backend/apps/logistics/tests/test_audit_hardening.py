@@ -9,12 +9,12 @@ from unittest import mock
 
 import pytest
 from django.urls import reverse
-from django.utils import timezone
 from rest_framework import status
 
 from apps.audit.models import AuditLog
 from apps.clubs.models import Membership, MembershipRole
 from apps.core.tenant import active_club
+from apps.core.tests.clock import club_today
 from apps.logistics import services
 from apps.logistics.models import Article, Holder, StockMovement
 from apps.logistics.tests.conftest import LogisticsClubContext, client_for, make_member
@@ -24,7 +24,7 @@ pytestmark = pytest.mark.django_db
 
 
 def today() -> datetime.date:
-    return timezone.now().date()
+    return club_today()
 
 
 def make_article(ctx, name="Ballons de match") -> Article:

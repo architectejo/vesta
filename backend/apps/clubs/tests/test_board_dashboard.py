@@ -26,6 +26,7 @@ from apps.audit.models import AuditLog
 from apps.clubs import board_dashboard
 from apps.clubs.models import Membership, MembershipApplication, MembershipRole
 from apps.clubs.tests.factories import MembershipApplicationFactory
+from apps.core.tests.clock import club_today
 from apps.logistics.models import Article, StockMovement
 from apps.medical.models import HealthRecord
 from apps.sport import services as sport_services
@@ -63,7 +64,7 @@ def _more_seats(club):
 def _backdate(club, days=90):
     """Les adhésions existent depuis assez longtemps pour être « attendues » aux événements du jour."""
 
-    Membership.all_objects.filter(club=club).update(joined_on=timezone.now().date() - datetime.timedelta(days=days))
+    Membership.all_objects.filter(club=club).update(joined_on=club_today() - datetime.timedelta(days=days))
 
 
 def get(user, name=URL, args=None, **params):
@@ -75,13 +76,13 @@ def get_section(user, section, **params):
 
 
 def make_session(c, *, day=None):
-    event = SessionFactory(club=c.club, event__club=c.club, event__season=c.season, event__event_date=day or timezone.now().date()).event
+    event = SessionFactory(club=c.club, event__club=c.club, event__season=c.season, event__event_date=day or club_today()).event
     return event
 
 
 def make_match(c, *, score=None, day=None, opponent="Les Aigles"):
     match = MatchFactory(
-        club=c.club, event__club=c.club, event__season=c.season, event__event_date=day or timezone.now().date(), opponent_name=opponent
+        club=c.club, event__club=c.club, event__season=c.season, event__event_date=day or club_today(), opponent_name=opponent
     )
     if score is not None:
         MatchSheet.all_objects.create(
@@ -165,7 +166,7 @@ class TestPermissions:
 class TestParameters:
     def test_defaut_mois_courant(self, ctx):
         data = get(ctx.president.user).data
-        today = timezone.now().date()
+        today = club_today()
         assert data["period"]["mode"] == "month"
         assert data["period"]["month"][:4] == str(today.year)[:4]
 
@@ -334,7 +335,7 @@ class TestAttendance:
         # Séance pointée : une séance sans aucun pointage n'est plus comptée (CDC 10.3 n° 185).
         mark(ctx, make_session(ctx), ctx.player, Attendance.Status.PRESENT)
         newcomer = make_member(ctx.club)  # joined_on = aujourd'hui + 0 : attendu aujourd'hui
-        Membership.all_objects.filter(pk=newcomer.pk).update(joined_on=timezone.now().date() + datetime.timedelta(days=5))
+        Membership.all_objects.filter(pk=newcomer.pk).update(joined_on=club_today() + datetime.timedelta(days=5))
         card = get(ctx.president.user).data["attendance"]
         expected_members = Membership.all_objects.filter(club=ctx.club, status=Membership.Status.ACTIVE).count() - 1
         assert card["totals"]["expected"] == expected_members
@@ -485,7 +486,7 @@ class TestAttendanceEqualsTrainingPage:
 
 class TestResultsAndDiscipline:
     def test_resultats(self, ctx):
-        today = timezone.now().date()
+        today = club_today()
         m1 = make_match(ctx, score=(3, 1), day=today)
         make_match(ctx, score=(1, 1), day=today)
         make_match(ctx, score=(0, 2), day=today)
@@ -548,7 +549,7 @@ class TestResultsAndDiscipline:
 
 class TestNewcomersAndTrend:
     def test_nouveaux_venus_et_en_attente(self, ctx):
-        today = timezone.now().date()
+        today = club_today()
         recruit = make_member(ctx.club)
         Membership.all_objects.filter(pk=recruit.pk).update(joined_on=today, sponsor=ctx.player)
         left = make_member(ctx.club)
@@ -571,7 +572,7 @@ class TestNewcomersAndTrend:
     def test_adhesion_annulee_exclue_des_arrivees(self, ctx):
         recruit = make_member(ctx.club)
         Membership.all_objects.filter(pk=recruit.pk).update(
-            status=Membership.Status.DEPARTED, left_on=timezone.now().date(), left_reason=Membership.LeftReason.CANCELLED
+            status=Membership.Status.DEPARTED, left_on=club_today(), left_reason=Membership.LeftReason.CANCELLED
         )
         card = get(ctx.president.user).data["newcomers"]
         assert card["arrivals_count"] == 0 and card["departures_count"] == 0
@@ -598,7 +599,7 @@ class TestFitnessPrivacy:
             club=ctx.club,
             membership=ctx.player,
             fitness_status=HealthRecord.FitnessStatus.UNFIT,
-            fitness_return_date=timezone.now().date() + datetime.timedelta(days=10),
+            fitness_return_date=club_today() + datetime.timedelta(days=10),
             medical_history=SECRETS[0],
             allergies=SECRETS[1],
             ongoing_treatments=SECRETS[2],
@@ -647,7 +648,7 @@ class TestFitnessPrivacy:
 
 class TestOtherCards:
     def test_prochaines_echeances(self, ctx):
-        today = timezone.now().date()
+        today = club_today()
         make_session(ctx, day=today + datetime.timedelta(days=2))
         make_match(ctx, day=today + datetime.timedelta(days=3), opponent="Rivaux")
         make_session(ctx, day=today + datetime.timedelta(days=31))  # hors fenêtre
@@ -662,7 +663,7 @@ class TestOtherCards:
         assert "Rivaux" in card["items"][1]["label"]
 
     def test_materiel_a_retourner(self, ctx):
-        today = timezone.now().date()
+        today = club_today()
         past_match = make_match(ctx, day=today - datetime.timedelta(days=10))
         article = Article.all_objects.create(
             club=ctx.club, name="Maillot", category=Article.Category.JERSEY, created_at=timezone.now(), created_by=ctx.coach.user
@@ -685,7 +686,7 @@ class TestOtherCards:
         from apps.clubs.board_dashboard import EQUIPMENT_OVERDUE_AFTER_DAYS
 
         assert EQUIPMENT_OVERDUE_AFTER_DAYS == 7
-        today = timezone.now().date()
+        today = club_today()
         match = make_match(ctx, day=today - datetime.timedelta(days=EQUIPMENT_OVERDUE_AFTER_DAYS))
         article = Article.all_objects.create(
             club=ctx.club, name="Chasuble", category=Article.Category.JERSEY, created_at=timezone.now(), created_by=ctx.coach.user
@@ -745,7 +746,7 @@ class TestOtherCards:
 
 class TestTenantIsolation:
     def test_aucune_donnee_d_un_autre_club(self, ctx, other_ctx):
-        today = timezone.now().date()
+        today = club_today()
         event = make_session(other_ctx)
         for m in Membership.all_objects.filter(club=other_ctx.club):
             mark(other_ctx, event, m, Attendance.Status.PRESENT)
@@ -804,7 +805,7 @@ class TestQueryCount:
 
     def test_le_nombre_de_requetes_ne_depend_pas_du_volume(self, ctx):
         small = self._count(ctx.president.user)
-        today = timezone.now().date()
+        today = club_today()
         players = [make_member(ctx.club) for _ in range(20)]
         _backdate(ctx.club)
         for i in range(4):

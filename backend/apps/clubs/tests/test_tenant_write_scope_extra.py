@@ -21,12 +21,12 @@ from __future__ import annotations
 
 import pytest
 from django.core.exceptions import ValidationError
-from django.utils import timezone
 
 from apps.accounts.tests.factories import SuperuserFactory
 from apps.clubs.models import Membership, Season
 from apps.clubs.tests.factories import ClubFactory, MembershipFactory
 from apps.core.tenant import TenantMismatchError, active_club
+from apps.core.tests.clock import club_today
 
 
 @pytest.mark.django_db
@@ -75,8 +75,8 @@ class TestClubIdNoneAuMomentDuSave:
     def test_save_sans_club_renseigne_leve_validation_error_et_pas_tenant_mismatch(self):
         season = Season(
             label="2099",
-            start_date=timezone.now().date(),
-            end_date=timezone.now().date(),
+            start_date=club_today(),
+            end_date=club_today(),
             created_by=SuperuserFactory(),
         )
 
@@ -116,7 +116,7 @@ class TestFullCleanEtMisesAJourPartielles:
 
         membership = MembershipFactory(left_on=None, left_reason="")
 
-        membership.left_on = timezone.now().date()
+        membership.left_on = club_today()
         with pytest.raises(ValidationError):
             membership.save(update_fields=["left_on"])
 

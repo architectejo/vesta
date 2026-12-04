@@ -8,6 +8,7 @@ import pytest
 from django.utils import timezone
 
 from apps.audit.models import AuditLog
+from apps.core.tests.clock import club_today
 from apps.sport import services
 from apps.sport.models import Event
 from apps.sport.tests.factories import EventFactory, SessionFactory
@@ -16,18 +17,18 @@ pytestmark = pytest.mark.django_db
 
 
 def test_event_today_is_not_locked(ctx):
-    event = EventFactory(club=ctx.club, season=ctx.season, event_date=timezone.now().date())
+    event = EventFactory(club=ctx.club, season=ctx.season, event_date=club_today())
     assert services.is_event_locked(event) is False
 
 
 def test_event_yesterday_is_locked(ctx):
-    yesterday = timezone.now().date() - datetime.timedelta(days=1)
+    yesterday = club_today() - datetime.timedelta(days=1)
     event = EventFactory(club=ctx.club, season=ctx.season, event_date=yesterday)
     assert services.is_event_locked(event) is True
 
 
 def test_writable_check_raises_for_locked_event(ctx):
-    yesterday = timezone.now().date() - datetime.timedelta(days=1)
+    yesterday = club_today() - datetime.timedelta(days=1)
     session = SessionFactory(club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=yesterday)
     with pytest.raises(services.EventLockedError):
         services.mark_arrival(
@@ -38,7 +39,7 @@ def test_writable_check_raises_for_locked_event(ctx):
 def test_superuser_bypasses_lock(ctx, django_user_model=None):
     from apps.accounts.tests.factories import SuperuserFactory
 
-    yesterday = timezone.now().date() - datetime.timedelta(days=1)
+    yesterday = club_today() - datetime.timedelta(days=1)
     session = SessionFactory(club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=yesterday)
     superuser = SuperuserFactory()
     # Un Superuser n'est jamais bloqué par ensure_event_writable (CDC 4.7).
@@ -48,7 +49,7 @@ def test_superuser_bypasses_lock(ctx, django_user_model=None):
 def test_unlock_event_requires_superuser(ctx):
     from apps.accounts.tests.factories import SuperuserFactory
 
-    yesterday = timezone.now().date() - datetime.timedelta(days=1)
+    yesterday = club_today() - datetime.timedelta(days=1)
     event = EventFactory(club=ctx.club, season=ctx.season, event_date=yesterday)
     with pytest.raises(services.SportPermissionError):
         services.unlock_event(event, superuser=ctx.president.user, reason="Correction demandée")
@@ -57,7 +58,7 @@ def test_unlock_event_requires_superuser(ctx):
 def test_unlock_event_requires_reason(ctx):
     from apps.accounts.tests.factories import SuperuserFactory
 
-    yesterday = timezone.now().date() - datetime.timedelta(days=1)
+    yesterday = club_today() - datetime.timedelta(days=1)
     event = EventFactory(club=ctx.club, season=ctx.season, event_date=yesterday)
     superuser = SuperuserFactory()
     with pytest.raises(services.SportValidationError):
@@ -67,7 +68,7 @@ def test_unlock_event_requires_reason(ctx):
 def test_unlock_event_is_journalized_and_reopens_writes(ctx):
     from apps.accounts.tests.factories import SuperuserFactory
 
-    yesterday = timezone.now().date() - datetime.timedelta(days=1)
+    yesterday = club_today() - datetime.timedelta(days=1)
     session = SessionFactory(club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=yesterday)
     superuser = SuperuserFactory()
 

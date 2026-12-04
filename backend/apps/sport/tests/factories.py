@@ -5,10 +5,10 @@ from __future__ import annotations
 import datetime
 
 import factory
-from django.utils import timezone
 
 from apps.accounts.tests.factories import SuperuserFactory
 from apps.clubs.tests.factories import ClubFactory, SeasonFactory
+from apps.core.tests.clock import club_today
 from apps.core.tests.factories import TenantDjangoModelFactory
 from apps.sport.models import Event, Match, Session
 
@@ -19,7 +19,7 @@ class EventFactory(TenantDjangoModelFactory):
 
     club = factory.SubFactory(ClubFactory)
     kind = Event.Kind.SESSION
-    event_date = factory.LazyFunction(lambda: timezone.now().date())
+    event_date = factory.LazyAttribute(lambda o: club_today(o.club))
     season = factory.SubFactory(SeasonFactory, club=factory.SelfAttribute("..club"))
     created_by = factory.SubFactory(SuperuserFactory)
 

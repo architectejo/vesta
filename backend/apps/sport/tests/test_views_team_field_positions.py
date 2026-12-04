@@ -17,6 +17,7 @@ import pytest
 from django.urls import reverse
 from rest_framework import status
 
+from apps.core.tests.clock import club_today
 from apps.sport import services
 from apps.sport.models import Formation, TeamAssignment
 from apps.sport.tests.conftest import client_for, make_debtor, make_member
@@ -71,7 +72,7 @@ def test_set_team_formation_rejects_invalid_formation_value(ctx):
 
 
 def test_set_team_formation_blocked_on_locked_session(ctx):
-    yesterday = datetime.date.today() - datetime.timedelta(days=1)
+    yesterday = club_today() - datetime.timedelta(days=1)
     session = SessionFactory(
         club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=yesterday
     )

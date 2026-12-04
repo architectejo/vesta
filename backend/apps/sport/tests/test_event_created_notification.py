@@ -6,9 +6,9 @@ from __future__ import annotations
 import datetime
 
 import pytest
-from django.utils import timezone
 
 from apps.clubs.models import Membership
+from apps.core.tests.clock import club_today
 from apps.notifications.models import Notification
 from apps.sport import services
 from apps.sport.models import Match
@@ -18,14 +18,14 @@ pytestmark = pytest.mark.django_db
 
 def _create_session(ctx):
     return services.create_session(
-        club=ctx.club, season=ctx.season, event_date=timezone.now().date(), gathering_time=datetime.time(7, 30),
+        club=ctx.club, season=ctx.season, event_date=club_today(), gathering_time=datetime.time(7, 30),
         late_arrival_cutoff=datetime.time(8, 0), created_by=ctx.coach.user, location="Stade A",
     )
 
 
 def _create_match(ctx):
     return services.create_match(
-        club=ctx.club, season=ctx.season, event_date=timezone.now().date(), kickoff_time=datetime.time(15, 0),
+        club=ctx.club, season=ctx.season, event_date=club_today(), kickoff_time=datetime.time(15, 0),
         match_type=Match.MatchType.FRIENDLY, venue=Match.Venue.HOME, created_by=ctx.coach.user, opponent_name="FC Test",
     )
 

@@ -16,6 +16,7 @@ from apps.audit.models import AuditLog
 from apps.clubs.models import MembershipRole
 from apps.clubs.tests.factories import ClubFactory, ClubSettingsFactory, MembershipFactory, MembershipRoleFactory
 from apps.core.tenant import active_club
+from apps.core.tests.clock import club_today
 from apps.notifications.models import Notification
 
 pytestmark = pytest.mark.django_db
@@ -90,7 +91,7 @@ class TestConveneAssembly:
     def test_refuses_without_any_agenda_item(self):
         club = _club()
         president = _president(club)
-        future_date = (timezone.now() + timedelta(days=5)).date()
+        future_date = (club_today() + timedelta(days=5))
 
         with active_club(club):
             with pytest.raises(services.AssemblyValidationError, match="Ajoutez au moins un point à l'ordre du jour."):
@@ -135,7 +136,7 @@ class TestAttendance:
         club = _club()
         president = _president(club)
         member = MembershipFactory(club=club)
-        assembly = AssemblyFactory(club=club, scheduled_date=(timezone.now() + timedelta(days=2)).date())
+        assembly = AssemblyFactory(club=club, scheduled_date=(club_today() + timedelta(days=2)))
 
         with active_club(club):
             with pytest.raises(services.AssemblyLockedError):

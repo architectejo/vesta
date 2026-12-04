@@ -14,7 +14,6 @@ from datetime import timedelta
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
-from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -24,6 +23,7 @@ from apps.assemblies.tests.factories import AgendaItemFactory, AssemblyFactory
 from apps.audit.models import AuditLog
 from apps.clubs.models import MembershipRole
 from apps.clubs.tests.factories import ClubSettingsFactory, MembershipFactory, MembershipRoleFactory
+from apps.core.tests.clock import club_today
 
 pytestmark = pytest.mark.django_db
 
@@ -277,7 +277,7 @@ class TestSecretaryAssemblyRights:
     def _convene_payload(self):
         return {
             "assembly_type": "ordinary",
-            "scheduled_date": str((timezone.now() + timedelta(days=5)).date()),
+            "scheduled_date": str((club_today() + timedelta(days=5))),
             "scheduled_time": "18:00:00",
             "location": "Terrain",
             "agenda_items": [{"title": "Bilan"}],
@@ -311,7 +311,7 @@ class TestSecretaryAssemblyRights:
         club = _club()
         secretary = _member(club, R.SECRETARY)
         member = _member(club)
-        assembly = AssemblyFactory(club=club, scheduled_date=timezone.now().date())
+        assembly = AssemblyFactory(club=club, scheduled_date=club_today())
         item = AgendaItemFactory(assembly=assembly)
         client = _client(secretary.user)
 

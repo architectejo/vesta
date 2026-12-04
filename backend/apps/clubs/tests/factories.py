@@ -18,6 +18,7 @@ from apps.clubs.models import (
     PresidencyTransfer,
     Season,
 )
+from apps.core.tests.clock import club_today
 from apps.core.tests.factories import TenantDjangoModelFactory
 
 
@@ -48,8 +49,8 @@ class SeasonFactory(TenantDjangoModelFactory):
     # La saison de test couvre l'année précédente, l'année en cours et la
     # suivante : un événement daté « aujourd'hui ± quelques semaines » y reste
     # toujours, y compris autour du 1er janvier.
-    start_date = factory.LazyFunction(lambda: datetime.date(timezone.now().year - 1, 1, 1))
-    end_date = factory.LazyFunction(lambda: datetime.date(timezone.now().year + 1, 12, 31))
+    start_date = factory.LazyFunction(lambda: datetime.date(club_today().year - 1, 1, 1))
+    end_date = factory.LazyFunction(lambda: datetime.date(club_today().year + 1, 12, 31))
     created_by = factory.SubFactory(SuperuserFactory)
 
 
@@ -61,7 +62,7 @@ class MembershipFactory(TenantDjangoModelFactory):
     user = factory.SubFactory(UserFactory)
     status = Membership.Status.ACTIVE
     position = Membership.Position.MIDFIELDER
-    joined_on = factory.LazyFunction(lambda: timezone.now().date())
+    joined_on = factory.LazyAttribute(lambda o: club_today(o.club))
     added_by = factory.SubFactory(SuperuserFactory)
 
 

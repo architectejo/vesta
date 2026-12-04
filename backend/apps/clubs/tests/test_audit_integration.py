@@ -18,6 +18,7 @@ from apps.clubs.tests.factories import (
     MembershipRoleFactory,
     PresidencyTransferFactory,
 )
+from apps.core.tests.clock import club_today
 
 
 @pytest.mark.django_db
@@ -60,7 +61,7 @@ class TestJournalisationAdhesions:
         membership = MembershipFactory(status=Membership.Status.ACTIVE)
 
         membership.status = Membership.Status.DEPARTED
-        membership.left_on = timezone.now().date()
+        membership.left_on = club_today()
         membership.left_reason = Membership.LeftReason.RESIGNATION
         membership.left_by = membership.added_by
         membership.save()
@@ -99,7 +100,7 @@ class TestJournalisationAdhesions:
             status=Membership.Status.ACTIVE, added_by=recruteur_dorigine
         )
         membership_sans_acteur.status = Membership.Status.DEPARTED
-        membership_sans_acteur.left_on = timezone.now().date()
+        membership_sans_acteur.left_on = club_today()
         membership_sans_acteur.left_reason = Membership.LeftReason.RESIGNATION
         with pytest.raises(ValueError):
             membership_sans_acteur.save()
@@ -111,7 +112,7 @@ class TestJournalisationAdhesions:
             status=Membership.Status.ACTIVE, added_by=recruteur_dorigine
         )
         membership.status = Membership.Status.DEPARTED
-        membership.left_on = timezone.now().date()
+        membership.left_on = club_today()
         membership.left_reason = Membership.LeftReason.RESIGNATION
         membership.left_by = membre_du_bureau
         membership.save()

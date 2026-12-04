@@ -17,6 +17,7 @@ from rest_framework import status
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.core.tests.clock import club_today
 from apps.sport import services
 from apps.sport.models import TeamAssignment
 from apps.sport.tests.conftest import client_for
@@ -33,7 +34,7 @@ def _arrived(session, hour=7, minute=40):
 
 def test_only_coach_can_create_a_session(ctx):
     payload = {
-        "event_date": timezone.now().date().isoformat(),
+        "event_date": club_today().isoformat(),
         "gathering_time": "07:30:00",
         "late_arrival_cutoff": "08:00:00",
     }
@@ -132,7 +133,7 @@ def test_locked_session_blocks_writes_and_superuser_can_unlock(ctx):
     from apps.accounts.tests.factories import SuperuserFactory
     from apps.licences.tests.factories import SupportSessionFactory
 
-    yesterday = timezone.now().date() - datetime.timedelta(days=1)
+    yesterday = club_today() - datetime.timedelta(days=1)
     session = SessionFactory(
         club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=yesterday
     )
@@ -190,7 +191,7 @@ def test_only_coach_updates_a_session(ctx):
 
 
 def test_update_session_is_blocked_once_locked(ctx):
-    yesterday = timezone.now().date() - datetime.timedelta(days=1)
+    yesterday = club_today() - datetime.timedelta(days=1)
     session = SessionFactory(
         club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=yesterday
     )

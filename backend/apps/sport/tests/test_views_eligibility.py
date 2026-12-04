@@ -21,6 +21,7 @@ from rest_framework.test import APIClient
 
 from apps.accounts.tests.factories import SuperuserFactory
 from apps.clubs.models import Membership, MembershipRole
+from apps.core.tests.clock import club_today
 from apps.medical.models import HealthRecord
 from apps.sport import services
 from apps.sport.models import Suspension
@@ -62,7 +63,7 @@ def blocked(ctx):
     )
     HealthRecord.all_objects.create(
         club=ctx.club, membership=unfit, fitness_status=HealthRecord.FitnessStatus.UNFIT,
-        fitness_return_date=datetime.date(2027, 3, 1), medical_history="MEDHIST-SECRET",
+        fitness_return_date=club_today(ctx.club) + datetime.timedelta(days=90), medical_history="MEDHIST-SECRET",
     )
     return {"suspended": suspended, "unfit": unfit}
 

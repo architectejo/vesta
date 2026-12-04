@@ -6,10 +6,10 @@ import datetime
 
 import pytest
 from django.urls import reverse
-from django.utils import timezone
 from rest_framework import status
 
 from apps.core.tenant import active_club
+from apps.core.tests.clock import club_today
 from apps.logistics import services
 from apps.logistics.models import Article, StockMovement
 from apps.logistics.tests.conftest import LogisticsClubContext, client_for
@@ -34,7 +34,7 @@ def test_steward_creates_article_and_records_movement(ctx: LogisticsClubContext)
             "movement_type": StockMovement.MovementType.IN_PURCHASE,
             "article_id": article_id,
             "quantity": 10,
-            "movement_date": timezone.now().date().isoformat(),
+            "movement_date": club_today().isoformat(),
         },
         format="json",
     )
@@ -87,7 +87,7 @@ def test_coach_records_match_equipment_out_and_steward_records_return(ctx: Logis
             movement_type=StockMovement.MovementType.IN_PURCHASE,
             article=article,
             quantity=10,
-            movement_date=timezone.now().date(),
+            movement_date=club_today(),
         )
     match = MatchFactory(club=ctx.club, event__club=ctx.club)
 
@@ -127,7 +127,7 @@ def test_inventory_endpoints_full_cycle(ctx: LogisticsClubContext):
             movement_type=StockMovement.MovementType.IN_PURCHASE,
             article=article,
             quantity=5,
-            movement_date=timezone.now().date(),
+            movement_date=club_today(),
         )
 
     client = client_for(ctx.steward.user)
@@ -189,7 +189,7 @@ def test_movement_rejects_unknown_references(ctx: LogisticsClubContext, other_ct
         "movement_type": StockMovement.MovementType.IN_PURCHASE,
         "article_id": article,
         "quantity": 2,
-        "movement_date": timezone.now().date().isoformat(),
+        "movement_date": club_today().isoformat(),
     }
     for extra in (
         {"membership_id": other_ctx.player.id},

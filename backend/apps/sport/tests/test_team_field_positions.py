@@ -9,9 +9,9 @@ import datetime
 from decimal import Decimal
 
 import pytest
-from django.utils import timezone
 
 from apps.audit.models import AuditLog
+from apps.core.tests.clock import club_today
 from apps.sport import services
 from apps.sport.models import Formation, TacticalPlan, TeamAssignment
 from apps.sport.tests.conftest import make_debtor, make_member
@@ -99,7 +99,7 @@ def test_set_team_formation_is_logged(ctx):
 
 
 def test_set_team_formation_blocked_on_locked_session(ctx):
-    yesterday = timezone.now().date() - datetime.timedelta(days=1)
+    yesterday = club_today() - datetime.timedelta(days=1)
     session = SessionFactory(
         club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=yesterday
     )
@@ -329,7 +329,7 @@ def test_place_team_player_forbidden_to_plain_player(ctx):
 
 
 def test_place_team_player_blocked_on_locked_session(ctx):
-    yesterday = timezone.now().date() - datetime.timedelta(days=1)
+    yesterday = club_today() - datetime.timedelta(days=1)
     session = SessionFactory(
         club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=yesterday
     )

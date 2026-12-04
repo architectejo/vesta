@@ -21,6 +21,7 @@ from django.utils import timezone
 
 from apps.accounts.tests.factories import UserFactory
 from apps.clubs.models import Membership
+from apps.core.tests.clock import club_today
 from apps.medical.models import HealthRecord
 from apps.sport.models import Evaluation, Suspension
 from apps.sport.tests.conftest import build_sport_club_context, client_for, make_member
@@ -222,11 +223,11 @@ def test_search_is_accent_and_case_insensitive_and_accepts_a_number(ctx, world):
 def test_filter_by_position_and_status(ctx, world):
     keeper = make_member(ctx.club, position=Membership.Position.GOALKEEPER)
     departed = make_member(
-        ctx.club, status=Membership.Status.DEPARTED, left_on=datetime.date.today(),
+        ctx.club, status=Membership.Status.DEPARTED, left_on=club_today(),
         left_reason=Membership.LeftReason.RESIGNATION,
     )
     cancelled = make_member(
-        ctx.club, status=Membership.Status.DEPARTED, left_on=datetime.date.today(),
+        ctx.club, status=Membership.Status.DEPARTED, left_on=club_today(),
         left_reason=Membership.LeftReason.CANCELLED,
     )
 
@@ -311,15 +312,16 @@ def test_card_list_queries_are_bounded_whatever_the_squad_size(ctx, world):
 def blocked(ctx):
     suspended = make_member(ctx.club)
     unfit = make_member(ctx.club)
+    return_date = club_today(ctx.club) + datetime.timedelta(days=90)
     Suspension.all_objects.create(
         club=ctx.club, membership=suspended, reason=Suspension.Reason.RED_CARD, season=ctx.season, matches_total=3,
         matches_served=1, starts_event=make_match(ctx, days_ago=1).event,
     )
     HealthRecord.all_objects.create(
         club=ctx.club, membership=unfit, fitness_status=HealthRecord.FitnessStatus.UNFIT,
-        fitness_return_date=datetime.date(2027, 3, 1), medical_history="MEDHIST-SECRET",
+        fitness_return_date=return_date, medical_history="MEDHIST-SECRET",
     )
-    return {"suspended": suspended, "unfit": unfit}
+    return {"suspended": suspended, "unfit": unfit, "return_date": return_date}
 
 
 @pytest.mark.parametrize("role", ["coach", "president", "vice_president", "sports_director", "doctor"])
@@ -430,7 +432,7 @@ def test_suspension_and_fitness_only_for_staff_and_the_player_himself(ctx, world
         assert body["fitness"] is None
 
     own = _stats(unfit.user, unfit).json()["fitness"]
-    assert own == {"status": "unfit", "label": "Inapte", "return_date": "2027-03-01"}
+    assert own == {"status": "unfit", "label": "Inapte", "return_date": blocked["return_date"].isoformat()}
     assert _stats(ctx.player.user, unfit).json()["fitness"] is None
     coach_view = _stats(ctx.coach.user, unfit)
     assert coach_view.json()["fitness"] == own
@@ -554,7 +556,7 @@ def test_compare_hides_foreign_players_without_consent_minors_and_departed(ctx, 
     minor.user.card_publication_consent_at = timezone.now()
     minor.user.birth_date = datetime.date.today().replace(year=datetime.date.today().year - 15)
     minor.user.save()
-    gone = make_member(other_ctx.club, status=Membership.Status.DEPARTED, left_on=datetime.date.today(),
+    gone = make_member(other_ctx.club, status=Membership.Status.DEPARTED, left_on=club_today(),
                        left_reason=Membership.LeftReason.RESIGNATION)
     gone.user.card_publication_consent_at = timezone.now()
     gone.user.save()

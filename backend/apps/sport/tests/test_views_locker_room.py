@@ -8,9 +8,9 @@ import datetime
 
 import pytest
 from django.urls import reverse
-from django.utils import timezone
 from rest_framework import status
 
+from apps.core.tests.clock import club_today
 from apps.sport import services
 from apps.sport.tests.conftest import client_for
 from apps.sport.tests.factories import MatchFactory, SessionFactory
@@ -96,7 +96,7 @@ def test_next_event_is_absent_when_an_event_happens_today(ctx):
 
 def test_locker_room_reflects_todays_session_and_own_situation(ctx):
     session = SessionFactory(
-        club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=timezone.now().date()
+        club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=club_today()
     )
     tz = services._club_tz(services._club_settings(ctx.club))
     arrived_at = datetime.datetime.combine(session.event.event_date, datetime.time(7, 40), tzinfo=tz)
@@ -112,7 +112,7 @@ def test_locker_room_reflects_todays_session_and_own_situation(ctx):
 
 def test_debtor_sees_own_full_reason_but_teammates_see_only_indisponible(ctx):
     session = SessionFactory(
-        club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=timezone.now().date()
+        club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=club_today()
     )
     tz = services._club_tz(services._club_settings(ctx.club))
     arrived_at = datetime.datetime.combine(session.event.event_date, datetime.time(7, 40), tzinfo=tz)

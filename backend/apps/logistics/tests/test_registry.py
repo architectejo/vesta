@@ -7,11 +7,11 @@ import datetime
 
 import pytest
 from django.urls import reverse
-from django.utils import timezone
 from rest_framework import status
 
 from apps.audit.models import AuditLog
 from apps.core.tenant import active_club
+from apps.core.tests.clock import club_today
 from apps.logistics import services
 from apps.logistics.models import Article, Decommission, Holder, LogisticsImmutableError, StockMovement
 from apps.logistics.tests.conftest import LogisticsClubContext, client_for, make_member
@@ -23,7 +23,7 @@ IN_PURCHASE = StockMovement.MovementType.IN_PURCHASE
 
 
 def today() -> datetime.date:
-    return timezone.now().date()
+    return club_today()
 
 
 def make_article(ctx, name="Ballons de match", category=Article.Category.BALLS, unit="pièce") -> Article:

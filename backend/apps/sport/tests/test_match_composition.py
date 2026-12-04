@@ -5,9 +5,9 @@ from __future__ import annotations
 import datetime
 
 import pytest
-from django.utils import timezone
 
 from apps.clubs.models import Membership
+from apps.core.tests.clock import club_today
 from apps.sport import services
 from apps.sport.models import Match, MatchComposition, MatchGoal
 from apps.sport.tests.factories import MatchFactory
@@ -17,7 +17,7 @@ pytestmark = pytest.mark.django_db
 
 def _create_match(ctx):
     return services.create_match(
-        club=ctx.club, season=ctx.season, event_date=timezone.now().date(), kickoff_time=datetime.time(15, 0),
+        club=ctx.club, season=ctx.season, event_date=club_today(), kickoff_time=datetime.time(15, 0),
         match_type=Match.MatchType.FRIENDLY, venue=Match.Venue.HOME, created_by=ctx.coach.user, opponent_name="FC Test",
     )
 

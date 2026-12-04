@@ -12,6 +12,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
 from apps.clubs.models import Membership
+from apps.core.tests.clock import club_today
 from apps.medical.models import HealthRecord
 from apps.sport import player_stats, services
 from apps.sport.models import Suspension
@@ -169,13 +170,14 @@ def test_grouped_availability_matches_playability_for_every_reason(ctx):
     suspended = make_member(ctx.club)
     unfit = make_member(ctx.club)
     event = make_match(ctx, days_ago=1).event
+    return_date = club_today(ctx.club) + datetime.timedelta(days=90)
     Suspension.all_objects.create(
         club=ctx.club, membership=suspended, reason=Suspension.Reason.RED_CARD, season=ctx.season, matches_total=2,
         starts_event=event,
     )
     HealthRecord.all_objects.create(
         club=ctx.club, membership=unfit, fitness_status=HealthRecord.FitnessStatus.UNFIT,
-        fitness_return_date=datetime.date(2027, 3, 1),
+        fitness_return_date=return_date,
     )
     members = list(Membership.all_objects.filter(club=ctx.club).select_related("club"))
 
@@ -185,7 +187,7 @@ def test_grouped_availability_matches_playability_for_every_reason(ctx):
         playability = services.get_playability(membership)
         assert availabilities[membership.pk].code == playability.reason_code, membership.pk
     assert availabilities[suspended.pk].matches_remaining == 2
-    assert availabilities[unfit.pk].return_date == datetime.date(2027, 3, 1)
+    assert availabilities[unfit.pk].return_date == return_date
     assert availabilities[ctx.debtor.pk].code == "debt"
     assert availabilities[ctx.pending_member.pk].code == "pending_membership"
     assert availabilities[ctx.player.pk].code == ""

@@ -8,10 +8,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from django.urls import reverse
-from django.utils import timezone
 from rest_framework import status
 
 from apps.clubs.models import Membership
+from apps.core.tests.clock import club_today
 from apps.sport import services
 from apps.sport.models import Incident, Match, MatchComposition
 from apps.sport.tests.conftest import client_for
@@ -28,7 +28,7 @@ def _match_arrived(match, hour, minute):
 
 def _match_payload():
     return {
-        "event_date": timezone.now().date().isoformat(),
+        "event_date": club_today().isoformat(),
         "kickoff_time": "15:00:00",
         "match_type": Match.MatchType.FRIENDLY,
         "venue": Match.Venue.HOME,
@@ -246,7 +246,7 @@ def test_update_match_ignores_opponent_change_for_an_accepted_challenge(ctx, oth
 
 
 def test_update_match_is_blocked_once_locked(ctx):
-    yesterday = timezone.now().date() - datetime.timedelta(days=1)
+    yesterday = club_today() - datetime.timedelta(days=1)
     match = MatchFactory(club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=yesterday)
     url = reverse("sport:match-detail", args=[match.pk])
     payload = {

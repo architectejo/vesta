@@ -7,6 +7,7 @@ import datetime
 import pytest
 from django.utils import timezone
 
+from apps.core.tests.clock import club_today
 from apps.notifications.models import Notification
 from apps.sport import services
 from apps.sport.models import Incident, Match, Suspension
@@ -89,7 +90,7 @@ def test_advance_suspensions_increments_and_lifts(ctx):
     # C'est l'instant transmis à la commande cron (``now``) qui avance,
     # pas la date de déclenchement — même principe que les commandes cron
     # de apps.treasury (ex. test_cron_tache_2_3.py).
-    today = timezone.now().date()
+    today = club_today()
     for _ in range(5):
         event = SessionFactory(club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=today).event
         _record_yellow(ctx, event)
@@ -117,7 +118,7 @@ def test_advance_suspensions_increments_and_lifts(ctx):
 
 
 def test_advance_suspensions_is_idempotent(ctx):
-    today = timezone.now().date()
+    today = club_today()
     event = SessionFactory(club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=today).event
     services.record_incident(
         event=event, membership=ctx.player, incident_type=Incident.IncidentType.RED_CARD,
@@ -140,7 +141,7 @@ def test_advance_suspensions_ignores_matches_before_trigger(ctx):
     """Un match déjà joué avant le carton ne doit jamais compter comme purgé."""
 
     old_match = services.create_match(
-        club=ctx.club, season=ctx.season, event_date=timezone.now().date() - datetime.timedelta(days=10),
+        club=ctx.club, season=ctx.season, event_date=club_today() - datetime.timedelta(days=10),
         kickoff_time=datetime.time(15, 0), match_type=Match.MatchType.FRIENDLY, venue=Match.Venue.HOME,
         created_by=ctx.coach.user, opponent_name="FC Ancien",
     )

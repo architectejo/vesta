@@ -23,6 +23,7 @@ from apps.clubs.tests.factories import (
     SeasonFactory,
 )
 from apps.core.tenant import active_club
+from apps.core.tests.clock import club_today
 
 
 @pytest.mark.django_db
@@ -56,8 +57,8 @@ class TestClubEtParametres:
             Season.all_objects.create(
                 club=club,
                 label="2027",
-                start_date=timezone.now().date(),
-                end_date=timezone.now().date() - timezone.timedelta(days=1),
+                start_date=club_today(),
+                end_date=club_today() - timezone.timedelta(days=1),
                 created_by=SuperuserFactory(),
             )
 
@@ -90,7 +91,7 @@ class TestMembershipValidation:
         membership = Membership(
             club=club,
             user=superuser,
-            joined_on=timezone.now().date(),
+            joined_on=club_today(),
             added_by=superuser,
         )
         with pytest.raises(ValidationError):
@@ -104,7 +105,7 @@ class TestMembershipValidation:
             club=club_a,
             user=UserFactory(),
             sponsor=sponsor_b,
-            joined_on=timezone.now().date(),
+            joined_on=club_today(),
             added_by=SuperuserFactory(),
         )
         with pytest.raises(ValidationError):
@@ -127,8 +128,8 @@ class TestMembershipValidation:
             Membership.all_objects.create(
                 club=club,
                 user=UserFactory(),
-                joined_on=timezone.now().date(),
-                left_on=timezone.now().date(),
+                joined_on=club_today(),
+                left_on=club_today(),
                 added_by=SuperuserFactory(),
             )
 
@@ -144,7 +145,7 @@ class TestMembershipValidation:
             Membership.all_objects.create(
                 club=club,
                 user=UserFactory(),
-                joined_on=timezone.now().date(),
+                joined_on=club_today(),
                 jersey_number=100,
                 added_by=SuperuserFactory(),
             )
@@ -323,7 +324,7 @@ class TestFullCleanAppliqueAutomatiquementALEcriture:
         membership = Membership(
             club=club,
             user=superuser,
-            joined_on=timezone.now().date(),
+            joined_on=club_today(),
             added_by=superuser,
         )
 

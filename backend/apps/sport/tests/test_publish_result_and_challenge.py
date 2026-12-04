@@ -6,10 +6,10 @@ import datetime
 
 import pytest
 from django.urls import reverse
-from django.utils import timezone
 from rest_framework import status
 
 from apps.audit.models import AuditLog
+from apps.core.tests.clock import club_today
 from apps.social.models import Post
 from apps.sport.models import Match
 from apps.sport.tests.conftest import client_for
@@ -19,7 +19,7 @@ pytestmark = pytest.mark.django_db
 
 
 def _finished_match(ctx, *, with_score=True):
-    yesterday = timezone.now().date() - datetime.timedelta(days=1)
+    yesterday = club_today() - datetime.timedelta(days=1)
     match = MatchFactory(
         club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=yesterday
     )
@@ -86,7 +86,7 @@ def test_refuse_sans_score(ctx):
 
 
 def test_refuse_si_le_match_n_est_pas_termine(ctx):
-    tomorrow = timezone.now().date() + datetime.timedelta(days=1)
+    tomorrow = club_today() + datetime.timedelta(days=1)
     match = MatchFactory(club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=tomorrow)
     client_for(ctx.coach.user).post(reverse("sport:match-score", args=[match.pk]), {"score_home": 1, "score_away": 0})
 
@@ -119,7 +119,7 @@ def test_etancheite_autre_club(ctx, other_ctx):
 
 def _payload(**extra):
     return {
-        "event_date": timezone.now().date().isoformat(),
+        "event_date": club_today().isoformat(),
         "kickoff_time": "15:00:00",
         "match_type": Match.MatchType.FRIENDLY,
         "venue": Match.Venue.HOME,

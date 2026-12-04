@@ -9,7 +9,6 @@ import datetime
 
 import pytest
 from django.urls import reverse
-from django.utils import timezone
 from rest_framework import status
 
 from apps.audit.models import AuditLog
@@ -17,6 +16,7 @@ from apps.clubs import services
 from apps.clubs.models import COACHING_STAFF_ROLES, Membership, MembershipRole
 from apps.clubs.tests.factories import MembershipRoleFactory
 from apps.core.roles import get_active_roles
+from apps.core.tests.clock import club_today
 from apps.medical.tests.conftest import build_medical_club_context
 from apps.notifications.models import Notification
 from apps.sport.models import Incident, Match
@@ -226,7 +226,7 @@ def test_assistant_keeps_the_post_when_the_coach_loses_the_role_and_new_coach_ca
     response = client_for(ctx.player.user).post(
         reverse("sport:session-list"),
         {
-            "event_date": timezone.now().date().isoformat(),
+            "event_date": club_today().isoformat(),
             "gathering_time": "07:30:00",
             "late_arrival_cutoff": "08:00:00",
         },
@@ -307,7 +307,7 @@ def test_sport_families_are_open_to_coach_and_assistant(staff_ctx, who):
     created = client.post(
         reverse("sport:session-list"),
         {
-            "event_date": timezone.now().date().isoformat(),
+            "event_date": club_today().isoformat(),
             "gathering_time": "07:30:00",
             "late_arrival_cutoff": "08:00:00",
         },
@@ -329,7 +329,7 @@ def test_sport_families_are_open_to_coach_and_assistant(staff_ctx, who):
     match_created = client.post(
         reverse("sport:match-list"),
         {
-            "event_date": timezone.now().date().isoformat(),
+            "event_date": club_today().isoformat(),
             "kickoff_time": "15:00:00",
             "match_type": Match.MatchType.FRIENDLY,
             "venue": Match.Venue.HOME,

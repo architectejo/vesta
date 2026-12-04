@@ -5,9 +5,9 @@ from __future__ import annotations
 import datetime
 
 import pytest
-from django.utils import timezone
 
 from apps.core.tenant import active_club
+from apps.core.tests.clock import club_today
 from apps.logistics import services
 from apps.logistics.models import Article, Inventory, InventoryLine, LogisticsImmutableError, StockMovement
 from apps.logistics.tests.conftest import LogisticsClubContext
@@ -36,7 +36,7 @@ def test_movement_updates_theoretical_stock(ctx: LogisticsClubContext):
             movement_type=StockMovement.MovementType.IN_PURCHASE,
             article=article,
             quantity=20,
-            movement_date=timezone.now().date(),
+            movement_date=club_today(),
         )
         assert services.theoretical_quantity(article) == 20
 
@@ -46,7 +46,7 @@ def test_movement_updates_theoretical_stock(ctx: LogisticsClubContext):
             movement_type=StockMovement.MovementType.OUT_DISTRIBUTION,
             article=article,
             quantity=5,
-            movement_date=timezone.now().date(),
+            movement_date=club_today(),
         )
         assert services.theoretical_quantity(article) == 15
 
@@ -61,7 +61,7 @@ def test_out_movement_refused_beyond_stock(ctx: LogisticsClubContext):
                 movement_type=StockMovement.MovementType.OUT_DISTRIBUTION,
                 article=article,
                 quantity=1,
-                movement_date=timezone.now().date(),
+                movement_date=club_today(),
             )
 
 
@@ -75,7 +75,7 @@ def test_movement_date_cannot_be_in_the_future(ctx: LogisticsClubContext):
                 movement_type=StockMovement.MovementType.IN_DONATION,
                 article=article,
                 quantity=1,
-                movement_date=timezone.now().date() + datetime.timedelta(days=1),
+                movement_date=club_today() + datetime.timedelta(days=1),
             )
 
 
@@ -88,7 +88,7 @@ def test_stock_movement_is_immutable(ctx: LogisticsClubContext):
             movement_type=StockMovement.MovementType.IN_DONATION,
             article=article,
             quantity=3,
-            movement_date=timezone.now().date(),
+            movement_date=club_today(),
         )
         movement.reason = "modifié"
         with pytest.raises(LogisticsImmutableError):
@@ -106,7 +106,7 @@ def test_archive_refused_if_stock_not_zero(ctx: LogisticsClubContext):
             movement_type=StockMovement.MovementType.IN_PURCHASE,
             article=article,
             quantity=4,
-            movement_date=timezone.now().date(),
+            movement_date=club_today(),
         )
         with pytest.raises(services.LogisticsError, match="stock"):
             services.archive_article(article=article, actor=ctx.steward.user)
@@ -117,7 +117,7 @@ def test_archive_refused_if_stock_not_zero(ctx: LogisticsClubContext):
             movement_type=StockMovement.MovementType.OUT_WEAR,
             article=article,
             quantity=4,
-            movement_date=timezone.now().date(),
+            movement_date=club_today(),
         )
         archived = services.archive_article(article=article, actor=ctx.steward.user)
         assert archived.status == Article.Status.ARCHIVED
@@ -134,7 +134,7 @@ def test_match_equipment_out_is_all_or_nothing(ctx: LogisticsClubContext):
             movement_type=StockMovement.MovementType.IN_PURCHASE,
             article=jersey,
             quantity=5,
-            movement_date=timezone.now().date(),
+            movement_date=club_today(),
         )
         # Pas de stock pour "socks" -> la ligne échoue, rien n'est créé (point ouvert n° 10).
         with pytest.raises(services.LogisticsError):
@@ -152,7 +152,7 @@ def test_match_equipment_out_is_all_or_nothing(ctx: LogisticsClubContext):
             movement_type=StockMovement.MovementType.IN_PURCHASE,
             article=socks,
             quantity=5,
-            movement_date=timezone.now().date(),
+            movement_date=club_today(),
         )
         services.record_match_equipment_out(
             club=ctx.club,
@@ -175,7 +175,7 @@ def test_match_equipment_return_partial_then_full(ctx: LogisticsClubContext):
             movement_type=StockMovement.MovementType.IN_PURCHASE,
             article=jersey,
             quantity=10,
-            movement_date=timezone.now().date(),
+            movement_date=club_today(),
         )
         services.record_match_equipment_out(club=ctx.club, actor=ctx.coach.user, match=match, lines=[{"article": jersey, "quantity": 5}])
 
@@ -207,7 +207,7 @@ def test_inventory_lifecycle_blocks_second_opening_and_requires_justification(ct
             movement_type=StockMovement.MovementType.IN_PURCHASE,
             article=article,
             quantity=10,
-            movement_date=timezone.now().date(),
+            movement_date=club_today(),
         )
         inventory = services.open_inventory(club=ctx.club, actor=ctx.steward.user)
 
@@ -251,7 +251,7 @@ def test_recount_changing_discrepancy_clears_justification(ctx: LogisticsClubCon
             movement_type=StockMovement.MovementType.IN_PURCHASE,
             article=article,
             quantity=10,
-            movement_date=timezone.now().date(),
+            movement_date=club_today(),
         )
         inventory = services.open_inventory(club=ctx.club, actor=ctx.steward.user)
         [line] = services.record_counts(inventory=inventory, actor=ctx.steward.user, counts=[{"article": article, "physical_quantity": 8}])

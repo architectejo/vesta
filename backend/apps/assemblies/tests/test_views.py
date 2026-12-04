@@ -6,7 +6,6 @@ from datetime import timedelta
 
 import pytest
 from django.urls import reverse
-from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -16,6 +15,7 @@ from apps.assemblies.tests.factories import AgendaItemFactory, AssemblyFactory
 from apps.audit.models import AuditLog
 from apps.clubs.models import MembershipRole
 from apps.clubs.tests.factories import ClubFactory, ClubSettingsFactory, MembershipFactory, MembershipRoleFactory
+from apps.core.tests.clock import club_today
 
 pytestmark = pytest.mark.django_db
 
@@ -49,7 +49,7 @@ class TestConveneEndpoint:
         president = _president(club)
         payload = {
             "assembly_type": "ordinary",
-            "scheduled_date": str((timezone.now() + timedelta(days=5)).date()),
+            "scheduled_date": str((club_today() + timedelta(days=5))),
             "scheduled_time": "18:00:00",
             "location": "Terrain",
             "agenda_items": [{"title": "Bilan"}],
@@ -67,7 +67,7 @@ class TestConveneEndpoint:
         player = MembershipFactory(club=club)
         payload = {
             "assembly_type": "ordinary",
-            "scheduled_date": str((timezone.now() + timedelta(days=5)).date()),
+            "scheduled_date": str((club_today() + timedelta(days=5))),
             "scheduled_time": "18:00:00",
             "agenda_items": [{"title": "Bilan"}],
         }
@@ -95,7 +95,7 @@ class TestAttendanceEndpoint:
         club = _club()
         president = _president(club)
         member = MembershipFactory(club=club)
-        assembly = AssemblyFactory(club=club, scheduled_date=timezone.now().date())
+        assembly = AssemblyFactory(club=club, scheduled_date=club_today())
 
         response = _authenticated_client(president.user).post(
             reverse("assemblies:assembly-attendance", kwargs={"pk": assembly.pk}),
@@ -109,7 +109,7 @@ class TestAttendanceEndpoint:
         club = _club()
         president = _president(club)
         member = MembershipFactory(club=club)
-        assembly = AssemblyFactory(club=club, scheduled_date=(timezone.now() + timedelta(days=3)).date())
+        assembly = AssemblyFactory(club=club, scheduled_date=(club_today() + timedelta(days=3)))
 
         response = _authenticated_client(president.user).post(
             reverse("assemblies:assembly-attendance", kwargs={"pk": assembly.pk}),
@@ -125,7 +125,7 @@ class TestAttendanceEndpoint:
         club = _club()
         president = _president(club)
         MembershipFactory(club=club)
-        assembly = AssemblyFactory(club=club, scheduled_date=timezone.now().date())
+        assembly = AssemblyFactory(club=club, scheduled_date=club_today())
 
         response = _authenticated_client(president.user).get(
             reverse("assemblies:assembly-attendance", kwargs={"pk": assembly.pk})
