@@ -9,6 +9,8 @@ import type { AttendanceCapabilities, BulkAttendanceResponse, SessionDetail } fr
 import { ToastProvider } from "../../design-system";
 import { SeancePage } from "./SeancePage";
 
+import { todayIsoDate } from "./sportTime";
+
 vi.mock("../../api/clubs", async () => {
   const actual = await vi.importActual<typeof import("../../api/clubs")>("../../api/clubs");
   return { ...actual, getMyProfile: vi.fn(), listClubPlayers: vi.fn() };
@@ -26,7 +28,7 @@ vi.mock("../../api/sport", async () => {
   };
 });
 
-import { bulkMarkAttendance, getSession, listEventEvaluations, listEventIncidents } from "../../api/sport";
+import { bulkMarkAttendance, getSession, listEventEvaluations, listEventIncidents, markSessionAttendance } from "../../api/sport";
 import { getMyProfile, listClubPlayers } from "../../api/clubs";
 
 function makeProfile(...roles: string[]): MyProfile {
@@ -78,12 +80,14 @@ function makeSession(capabilities: AttendanceCapabilities | undefined, overrides
   return {
     id: 1,
     kind: "session",
-    event_date: "2026-09-27",
+    event_date: todayIsoDate(),
     season_id: 1,
     is_locked: false,
     unlocked_by: null,
     unlocked_at: null,
     unlock_reason: "",
+    unlock_expires_at: null,
+    can_relock: false,
     gathering_time: "07:30:00",
     late_arrival_cutoff: "08:00:00",
     location: "Terrain A",
@@ -330,7 +334,7 @@ describe("SeancePage — pointage groupé", () => {
 
     await waitFor(() => expect(bulkMarkAttendance).toHaveBeenCalled());
     const body = vi.mocked(bulkMarkAttendance).mock.calls[0]![2];
-    expect(body.arrived_at).toBe(new Date("2026-09-27T07:15:00").toISOString());
+    expect(body.arrived_at).toBe(new Date(`${todayIsoDate()}T07:15:00`).toISOString());
   });
 
   it("affiche le succès partiel avec les refus et ne garde cochés que les refusés", async () => {
@@ -403,5 +407,41 @@ describe("SeancePage — pointage groupé", () => {
     expect(first.reason_code).toBe("travel");
     expect(first.reason_detail).toBe("Déplacement");
     expect(second.items.map((i) => i.client_uuid)).toEqual(first.items.map((i) => i.client_uuid));
+  });
+});
+
+describe("SeancePage — événement d'un jour passé déverrouillé", () => {
+  beforeEach(() => {
+    vi.mocked(getMyProfile).mockResolvedValue(makeProfile("coach"));
+    vi.mocked(listClubPlayers).mockResolvedValue(ROSTER);
+    vi.mocked(listEventIncidents).mockResolvedValue({ count: 0, next_offset: null, results: [] });
+    vi.mocked(listEventEvaluations).mockResolvedValue({ results: [], averages: {}, is_locked: false, locks_at: "" });
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("« Arrivé » ouvre la saisie de l'heure au lieu de pointer immédiatement", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getSession).mockResolvedValue(makeSession(FULL, { event_date: "2026-01-04" }));
+    renderPage();
+    await user.click(await screen.findByRole("tab", { name: "Pointage" }));
+    await user.click((await screen.findAllByRole("button", { name: "Arrivé" }))[0]!);
+    expect(await screen.findByLabelText("Heure d'arrivée")).toBeInTheDocument();
+    expect(markSessionAttendance).not.toHaveBeenCalled();
+  });
+
+  it("sans droit de saisir une heure (Capitaine) : ni « Arrivé » ni « Sélectionner », explication affichée", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getMyProfile).mockResolvedValue(makeProfile("captain"));
+    vi.mocked(getSession).mockResolvedValue(
+      makeSession({ can_bulk_mark: true, can_bulk_excuse: false, can_set_arrival_time: false }, { event_date: "2026-01-04" }),
+    );
+    renderPage();
+    await user.click(await screen.findByRole("tab", { name: "Pointage" }));
+    expect(await screen.findByText(/seul le Coach ou son assistant peut saisir/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Arrivé" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sélectionner" })).not.toBeInTheDocument();
   });
 });

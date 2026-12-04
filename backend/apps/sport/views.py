@@ -174,6 +174,33 @@ class EventUnlockView(APIView):
         return Response(serializers_mod.serialize_event_common(event, viewer=request.user))
 
 
+class EventRelockView(APIView):
+    """Fin de correction (10.3 n° 186) : re-verrouillage par le Superuser, en
+    session de support. La modale de confirmation est portée par l'interface
+    (CLAUDE.md regle n7)."""
+
+    permission_classes = _GATE + [IsSuperuser]
+
+    def post(self, request, pk):
+        if get_active_club() is None:
+            return Response(
+                {
+                    "detail": "Le re-verrouillage exige une session de support active : "
+                    "ouvrez une session sur le club concerné (Ghost Mode)."
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        try:
+            event = Event.objects.get(pk=pk)
+        except Event.DoesNotExist:
+            return _not_found(_EVENT_NOT_FOUND)
+        try:
+            event = services.relock_event(event, superuser=request.user)
+        except services.SportError as exc:
+            return _sport_error(exc)
+        return Response(serializers_mod.serialize_event_common(event, viewer=request.user))
+
+
 class EventIncidentListCreateView(APIView):
     """Incidents disciplinaires d'un evenement (CDC 4.9). Lecture : tout
     membre actif, mais un simple joueur ne voit que les siens (matrice

@@ -14,6 +14,12 @@ export interface HolderSelection {
 
 export const UNLOCATED_LABEL = "Non localisé";
 
+/** « chez {détenteur} », ou « Non localisé » seul : on n'écrit jamais « chez Non localisé ». */
+export function holderPhrase(name: string | null | undefined, preposition: "chez" | "Chez" = "chez"): string {
+  if (!name || name === UNLOCATED_LABEL) return UNLOCATED_LABEL;
+  return `${preposition} ${name}`;
+}
+
 export const HOLDERS_QUERY_KEY = ["logistics", "holders"] as const;
 
 type OptionId = number | "none" | "create";

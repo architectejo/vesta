@@ -103,7 +103,7 @@ Paiement : en dollars, par achat de crédit (5 $ au minimum) ou carte, sans offr
 3. Elle appelle Claude avec le SDK officiel `anthropic` (à ajouter à `requirements.txt`), depuis un `services.py`.
 4. Le texte revient dans le champ de la modale. L'utilisateur le relit, le modifie et publie avec le bouton habituel.
 
-Rôles (proposition, à confirmer) : bureau seulement (Président, VP, DS, Trésorier, adjoint, Intendant, Secrétaire), et uniquement là où la personne a déjà le droit d'écrire (communiqués et AG : Président, VP, Secrétaire).
+Rôles (confirmé par le client le 04/12/2026) : bureau seulement (Président, VP, DS, Trésorier, adjoint, Intendant, Secrétaire), et uniquement là où la personne a déjà le droit d'écrire (communiqués et AG : Président, VP, Secrétaire).
 
 **Point découvert** : dans le logiciel actuel, une AG n'a **pas de champ « texte de convocation »** (type, date, heure, lieu, ordre du jour). Il faut décider où va le texte proposé (question 1).
 
@@ -193,7 +193,7 @@ Pages consultées le 03/12/2026. À faire lire au juriste, avec l'accord de trai
 | 5 | Période de grâce : IA disponible ? | Oui, avec le quota d'essai. |
 | 6 | Contenu détecté : bloquer ou seulement avertir ? | Bloquer. |
 | 7 | Envoyer le nom du club ? | Non : envoyer `[CLUB]` et remplacer sur le serveur. Même résultat attendu, moins de données sorties (le cadrage initial prévoyait de l'envoyer). |
-| 8 | « Membres de l'administration » : les rôles du bureau seulement, sans le Coach, y compris dans les deux canaux du chat (canaux déjà décidés) ? | Oui, les seuls rôles du bureau. |
+| 8 | « Membres de l'administration » : les rôles du bureau seulement, sans le Coach, y compris dans les deux canaux du chat (canaux déjà décidés) ? | **Tranché le 04/12/2026 : oui**, les seuls rôles du bureau. |
 | 9 | Superuser en Ghost Mode ? | Pas d'accès à l'aide à la rédaction. |
 | 10 | Langue ? | Français uniquement. |
 | 11 | Demander la conservation nulle à Anthropic ? | Pas au lancement ; à réexaminer selon l'avis du juriste. |

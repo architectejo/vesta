@@ -9,6 +9,8 @@ import type { SessionDetail, TeamAssignmentItem } from "../../api/sport";
 import { ToastProvider } from "../../design-system";
 import { SeancePage } from "./SeancePage";
 
+import { todayIsoDate } from "./sportTime";
+
 vi.mock("../../api/clubs", async () => {
   const actual = await vi.importActual<typeof import("../../api/clubs")>("../../api/clubs");
   return { ...actual, getMyProfile: vi.fn(), listClubPlayers: vi.fn() };
@@ -86,12 +88,14 @@ function makeSession(overrides: Partial<SessionDetail> = {}): SessionDetail {
   return {
     id: 1,
     kind: "session",
-    event_date: "2026-09-27",
+    event_date: todayIsoDate(),
     season_id: 1,
     is_locked: false,
     unlocked_by: null,
     unlocked_at: null,
     unlock_reason: "",
+    unlock_expires_at: null,
+    can_relock: false,
     gathering_time: "07:30:00",
     late_arrival_cutoff: "08:00:00",
     location: "Terrain A",

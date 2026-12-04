@@ -8,6 +8,8 @@ import type { AttendanceCapabilities, MatchDetail } from "../../api/sport";
 import { ToastProvider } from "../../design-system";
 import { MatchPage } from "./MatchPage";
 
+import { todayIsoDate } from "./sportTime";
+
 vi.mock("../../api/clubs", async () => {
   const actual = await vi.importActual<typeof import("../../api/clubs")>("../../api/clubs");
   return { ...actual, getMyProfile: vi.fn(), listClubPlayers: vi.fn() };
@@ -71,12 +73,14 @@ function makeMatch(capabilities: AttendanceCapabilities | undefined): MatchDetai
   return {
     id: 5,
     kind: "match",
-    event_date: "2026-10-03",
+    event_date: todayIsoDate(),
     season_id: 1,
     is_locked: false,
     unlocked_by: null,
     unlocked_at: null,
     unlock_reason: "",
+    unlock_expires_at: null,
+    can_relock: false,
     kickoff_time: "15:00:00",
     opponent: "FC Espoir",
     match_type: "friendly",

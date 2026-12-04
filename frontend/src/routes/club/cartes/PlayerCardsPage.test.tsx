@@ -86,6 +86,10 @@ const STATS: PlayerStatsResponse = {
   performance: null,
 };
 
+function stripTexts(): string[] {
+  return Array.from(document.querySelectorAll("[data-stats-strip]"), (el) => (el.textContent ?? "").replace(/\s/g, " "));
+}
+
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -125,8 +129,8 @@ describe("PlayerCardsPage", () => {
     vi.mocked(listPlayerCards).mockResolvedValue(page([row(1, "Aimé", "Kalonji"), row(2, "Jean", "Kabila")]));
     const { container } = renderPage();
     expect(await screen.findByRole("button", { name: /Voir la fiche détaillée de Aimé Kalonji/ })).toBeInTheDocument();
-    expect(screen.getAllByText(/12 matchs · 5 buts · 3 passes/)).toHaveLength(2);
-    expect(screen.getAllByText(/Dernières notes : 7,5 · 6,0/)).toHaveLength(2);
+    expect(stripTexts()).toEqual(["12 matchs · 5 buts · 6,8 note", "12 matchs · 5 buts · 6,8 note"]);
+    expect(screen.queryByText(/Dernières notes/)).not.toBeInTheDocument();
     expect(screen.getAllByText("Note globale : pas encore de donnée")).toHaveLength(2);
     expect(screen.getByText(/2026-2027 · 2 joueurs/)).toBeInTheDocument();
     const text = container.textContent ?? "";
@@ -202,8 +206,42 @@ describe("PlayerCardsPage", () => {
     );
     renderPage();
     await screen.findByRole("button", { name: "Voir la fiche détaillée de Aimé Kalonji" });
-    expect(screen.getByText(/présence —\s*· note —/)).toBeInTheDocument();
-    expect(screen.queryByText(/Dernières notes/)).not.toBeInTheDocument();
+    expect(stripTexts()).toEqual(["12 matchs · 5 buts · — note"]);
+  });
+
+  it.each([
+    ["Numéro", "12 matchs · 5 buts · 6,8 note"],
+    ["Note moyenne", "12 matchs · 5 buts · 6,8 note"],
+    ["Buts", "12 matchs · 5 buts · 6,8 note"],
+    ["Matchs joués", "12 matchs · 5 buts · 6,8 note"],
+    ["Passes décisives", "12 matchs · 5 buts · 3 passes décisives"],
+    ["Taux de présence", "12 matchs · 5 buts · 85 % de présence"],
+  ])("bande de statistiques : trois valeurs qui suivent le tri « %s »", async (sort, expected) => {
+    vi.mocked(listPlayerCards).mockResolvedValue(page([row(1, "Aimé", "Kalonji")]));
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole("button", { name: "Voir la fiche détaillée de Aimé Kalonji" });
+    await user.click(screen.getByRole("button", { name: "Trier : Nom" }));
+    await user.click(screen.getByRole("button", { name: sort }));
+    await waitFor(() => expect(stripTexts()).toEqual([expected]));
+  });
+
+  it("recherche sans résultat : « Aucun joueur trouvé. » ; avec un filtre actif : message des filtres", async () => {
+    vi.mocked(listPlayerCards).mockImplementation(async (params) =>
+      page(params?.search || params?.position ? [] : [row(1, "Aimé", "Kalonji")]),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole("button", { name: "Voir la fiche détaillée de Aimé Kalonji" });
+    await user.type(screen.getByRole("searchbox", { name: "Nom ou numéro" }), "zzz");
+    expect(await screen.findByText("Aucun joueur trouvé.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Réinitialiser les filtres" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Défenseur" }));
+    expect(await screen.findByText("Aucun joueur ne correspond à ces filtres.")).toBeInTheDocument();
+    expect(screen.queryByText("Aucun joueur trouvé.")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Réinitialiser les filtres" }));
+    expect(await screen.findByRole("button", { name: "Voir la fiche détaillée de Aimé Kalonji" })).toBeInTheDocument();
   });
 
   it("états : vide filtré, erreur avec « Réessayer », 400 de filtre affiché", async () => {

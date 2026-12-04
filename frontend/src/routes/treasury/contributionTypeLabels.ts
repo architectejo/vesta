@@ -1,4 +1,5 @@
 import type { ContributionNature, ContributionPeriodicity, ContributionType } from "../../api/treasury";
+import { formatAmount, formatNumber } from "./money";
 
 export const NATURE_LABELS: Record<ContributionNature, string> = {
   mandatory: "Obligatoire",
@@ -17,9 +18,10 @@ export const PERIODICITY_OPTIONS: ReadonlyArray<readonly [ContributionPeriodicit
   ["one_off", PERIODICITY_LABELS.one_off],
 ];
 
-/** Ligne de résumé d'un type : « Obligatoire · Mensuelle · 20.00 ». */
-export function describeContributionType(type: ContributionType): string {
+/** Ligne de résumé d'un type : « Obligatoire · Mensuelle · 20 USD ». La
+ * devise vient de l'API ; tant qu'elle n'est pas connue, seul le nombre est affiché. */
+export function describeContributionType(type: ContributionType, currency: string): string {
   const parts = [NATURE_LABELS[type.nature], PERIODICITY_LABELS[type.periodicity]];
-  if (type.amount) parts.push(type.amount);
+  if (type.amount) parts.push(currency ? formatAmount(type.amount, currency) : formatNumber(type.amount));
   return parts.join(" · ");
 }

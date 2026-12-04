@@ -7,11 +7,12 @@ a) le plan tactique ne place que des joueurs eligibles (jamais un joueur
 b) aucune seance/match passe n'est laisse deverrouille (CDC 4.7) ;
 c) comptes de simulation : ``must_change_password`` leve et derniere
    version des CGU acceptee (journalisee au nom du compte Systeme) ;
-   option refusee en bloc sur un club ayant le moindre compte reel
-   (audit M1 : ``.invalid`` n'est PAS un domaine de simulation) ;
 d) mercato : aucun slug fige, un autre club 100 % simulation est utilise,
    jamais un club reel (audit m2) ;
-e) logo facultatif : ``data/logo.jpeg`` absent -> pas d'echec.
+e) logo facultatif : ``data/logo.jpeg`` absent -> pas d'echec ;
+f) decision client du 04/12/2026 : commande refusee avant toute ecriture sur
+   un club ayant le moindre compte reel (audit M1 : ``.invalid`` n'est PAS un
+   domaine de simulation).
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ from apps.assemblies.models import Assembly
 from apps.audit.models import AuditLog
 from apps.clubs.models import Membership, MembershipRole, Season
 from apps.clubs.tests.factories import ClubFactory, ClubSettingsFactory, MembershipFactory, MembershipRoleFactory
-from apps.core.management.commands.seed_simulation import is_simulation_email
+from apps.core.management.commands.seed_simulation import is_simulation_email, non_simulation_account_emails
 from apps.core.reserved_accounts import SYSTEM_ACTOR_EMAIL
 from apps.mercato.models import TransferOffer
 from apps.sport import services as sport_services
@@ -167,41 +168,35 @@ def test_seed_simulation_on_fictive_club(fictive_setup):
     assert TransferOffer.objects.filter(target_club=club, target_membership=fictive_setup["other_player"]).exists()
 
 
-def test_prepare_e2e_refused_on_mixed_club_without_any_change(fictive_setup):
-    """Audit M1 : tout ou rien. Un club ayant ne serait-ce qu'un compte reel
-    (ici une adresse provisoire ``.invalid`` et une adresse ordinaire) est
-    refuse AVANT toute ecriture : aucun compte modifie, aucune donnee de
-    simulation creee."""
+@pytest.mark.parametrize("extra", [(), ("--prepare-e2e-accounts",)], ids=["sans-option", "avec-option-e2e"])
+@pytest.mark.parametrize(
+    "email",
+    # ``.invalid`` = adresse provisoire d'un vrai joueur (audit M1).
+    ["vrai.joueur@gmail.com", "x@club.invalid"],
+)
+def test_club_with_a_real_account_is_refused_without_any_write(fictive_setup, email, extra):
+    """Un seul compte reel suffit, avec ou sans option : refus AVANT toute
+    ecriture, aucun compte modifie."""
 
     club = fictive_setup["club"]
-    provisional = _add_real_member(club, "x@club.invalid", fictive_setup["system"])
-    real = _add_real_member(club, "vrai.joueur@gmail.com", fictive_setup["system"])
-    audit_count = AuditLog.objects.count()
+    real = _add_real_member(club, email, fictive_setup["system"])
 
-    with pytest.raises(CommandError, match="--prepare-e2e-accounts refusée"):
-        _run_seed(club.slug, "--prepare-e2e-accounts")
+    _assert_refused_without_any_write(club, "a des comptes réels \\(1 compte", *extra)
 
-    for user in (provisional, real, User.objects.get(email="fondateur@demo.local")):
+    for user in (real, User.objects.get(email="fondateur@demo.local")):
         user.refresh_from_db()
         assert user.must_change_password is True, user.email
         assert not TermsAcceptance.objects.filter(user=user).exists(), user.email
-    assert AuditLog.objects.count() == audit_count
-    assert not Session.all_objects.filter(club=club).exists()
-    assert not User.objects.filter(email="tresorier.adjoint@example.org").exists()
 
 
-def test_provisional_invalid_account_never_treated_as_simulation(fictive_setup):
-    """Audit M1 : un compte ``x@club.invalid`` (adresse provisoire d'un vrai
-    joueur) seul dans un club suffit a refuser l'option, et reste inchange."""
+def test_departed_real_account_still_refuses_the_club(fictive_setup):
+    """Le critere porte sur les adhesions de tout statut."""
 
     club = fictive_setup["club"]
-    provisional = _add_real_member(club, "x@club.invalid", fictive_setup["system"])
-    with pytest.raises(CommandError, match="1 compte"):
-        _run_seed(club.slug, "--prepare-e2e-accounts")
-    provisional.refresh_from_db()
-    assert provisional.must_change_password is True
-    assert not TermsAcceptance.objects.filter(user=provisional).exists()
-    assert not AuditLog.objects.filter(action_type__startswith="accounts.simulation_").exists()
+    real = _add_real_member(club, "ancien.joueur@gmail.com", fictive_setup["system"])
+    Membership.all_objects.filter(club=club, user=real).update(status=Membership.Status.DEPARTED)
+
+    _assert_refused_without_any_write(club, "a des comptes réels")
 
 
 def test_mercato_never_uses_a_real_club(fictive_setup):
@@ -222,6 +217,10 @@ def test_mercato_never_uses_a_real_club(fictive_setup):
 def test_seed_simulation_is_rerunnable_and_keeps_events_locked(fictive_setup):
     club = fictive_setup["club"]
     _run_seed(club.slug)
+    # Club de demonstration : adresses @demo.local et compte @example.org cree
+    # par le premier passage -- toujours reconnu 100 % simulation.
+    assert Membership.all_objects.filter(club=club, user__email="tresorier.adjoint@example.org").exists()
+    assert non_simulation_account_emails(club) == []
     out, err = _run_seed(club.slug)
     assert "seed_simulation terminé." in out
     today = sport_services.get_club_today(club)
@@ -388,7 +387,7 @@ def _season_state(club) -> list[tuple]:
     )
 
 
-def _assert_refused_without_any_write(club, match: str) -> None:
+def _assert_refused_without_any_write(club, match: str, *extra) -> None:
     models = (AuditLog, User, Membership, MembershipRole, Season, Session, Due, Expense)
 
     def _counts():
@@ -396,50 +395,14 @@ def _assert_refused_without_any_write(club, match: str) -> None:
 
     counts, seasons = _counts(), _season_state(club)
     with pytest.raises(CommandError, match=match):
-        _run_seed(club.slug)
+        _run_seed(club.slug, *extra)
     assert _counts() == counts
     assert _season_state(club) == seasons
 
 
-# (label, debut, fin, courante) ; le jour simule est le 10/03/2027.
+# Le jour simule est le 10/03/2027.
 _Y2026 = (datetime.date(2026, 1, 1), datetime.date(2026, 12, 31))
 _Y2027 = (datetime.date(2027, 1, 1), datetime.date(2027, 12, 31))
-
-
-@pytest.mark.parametrize(
-    "seasons",
-    [
-        [],
-        [("2026", *_Y2026, True)],
-        [("2027", *_Y2027, False)],
-        [("2026", *_Y2026, True), ("2027", *_Y2027, False)],
-        [("2026", *_Y2026, True), ("2027", *_Y2027, True)],
-    ],
-    ids=["aucune-saison", "courante-passee", "couvrante-non-courante", "autre-courante", "deux-courantes"],
-)
-def test_real_club_current_season_never_changed(fictive_setup, monkeypatch, seasons):
-    _simulate_today(monkeypatch, datetime.date(2027, 3, 10))
-    club, system = fictive_setup["club"], fictive_setup["system"]
-    _add_real_member(club, "vrai.joueur@gmail.com", system)
-    for label, start, end, is_current in seasons:
-        _season(club, system, label, start, end, is_current=is_current)
-
-    _assert_refused_without_any_write(club, "a des comptes réels")
-
-
-def test_real_club_with_current_season_covering_today_keeps_it(fictive_setup, monkeypatch):
-    _simulate_today(monkeypatch, datetime.date(2027, 3, 10))
-    club, system = fictive_setup["club"], fictive_setup["system"]
-    _joined_long_ago(club)
-    _add_real_member(club, "x@club.invalid", system)
-    _season(club, system, "2027", *_Y2027, is_current=True)
-    before = _season_state(club)
-
-    out, err = _run_seed(club.slug)
-
-    assert "seed_simulation terminé." in out, err
-    assert _season_state(club) == before
-    assert not AuditLog.objects.filter(action_type__in=["sport.season_closed", "sport.season_made_current"]).exists()
 
 
 def test_simulation_club_old_current_season_is_replaced(fictive_setup, monkeypatch):

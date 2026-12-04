@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HolderPicker } from "./HolderPicker";
-import { HolderSearch } from "./HolderSearch";
+import { holderPhrase, HolderSearch } from "./HolderSearch";
 import { makeHolder, makeHolderList, renderWithProviders, stockRow } from "./testFixtures";
 
 vi.mock("../../api/logistics", async () => {
@@ -98,5 +98,14 @@ describe("HolderPicker", () => {
     await user.click(await screen.findByText("Lieu 6"));
     expect(onChange).toHaveBeenCalledWith(6);
     expect(listHolders).not.toHaveBeenCalled();
+  });
+});
+
+describe("holderPhrase", () => {
+  it("n'écrit jamais « chez Non localisé »", () => {
+    expect(holderPhrase("Non localisé")).toBe("Non localisé");
+    expect(holderPhrase(null, "Chez")).toBe("Non localisé");
+    expect(holderPhrase("Local du club")).toBe("chez Local du club");
+    expect(holderPhrase("Local du club", "Chez")).toBe("Chez Local du club");
   });
 });

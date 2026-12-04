@@ -62,23 +62,24 @@ function toSearchResult(row: PlayerCardListRow): PlayerSearchResult {
   };
 }
 
-/** Bande de statistiques sous une carte (mobile) : tous les libellés en toutes lettres. */
-function StatsStrip({ row }: { row: PlayerCardListRow }) {
+/** Troisième valeur de la bande : la note, sauf si le tri porte sur une autre donnée. */
+function sortedStat(row: PlayerCardListRow, ordering: PlayerCardOrdering): string {
+  const s = row.stats;
+  if (ordering === "-assists") return plural(s.assists, "passe décisive", "passes décisives");
+  if (ordering === "-attendance_rate") return `${formatPercent(s.attendance_rate)} de présence`;
+  return `${formatRating(s.average_rating)} note`;
+}
+
+/** Bande de statistiques sous une carte (mobile, §3.1) : trois valeurs en toutes lettres. */
+function StatsStrip({ row, ordering }: { row: PlayerCardListRow; ordering: PlayerCardOrdering }) {
   const s = row.stats;
   return (
-    <div className="mt-1 space-y-0.5 text-center text-[13px] tabular-nums text-text">
-      <p>
-        {plural(s.matches_played, "match", "matchs")} · {plural(s.goals, "but", "buts")} ·{" "}
-        {plural(s.assists, "passe", "passes")}
-      </p>
-      <p>
-        {plural(s.yellow_cards + s.red_cards, "carton", "cartons")} · présence {formatPercent(s.attendance_rate)} · note{" "}
-        {formatRating(s.average_rating)}
-      </p>
-      {row.recent_ratings.length > 0 ? (
-        <p className="text-text-muted">Dernières notes : {row.recent_ratings.map(formatRating).join(" · ")}</p>
-      ) : null}
-    </div>
+    <p data-stats-strip className="mt-1 text-center text-[13px] tabular-nums text-text">
+      {/* Le retour à la ligne se fait entre deux valeurs, jamais à l'intérieur. */}
+      <span className="whitespace-nowrap">{plural(s.matches_played, "match", "matchs")} ·</span>{" "}
+      <span className="whitespace-nowrap">{plural(s.goals, "but", "buts")} ·</span>{" "}
+      <span className="whitespace-nowrap">{sortedStat(row, ordering)}</span>
+    </p>
   );
 }
 
@@ -345,17 +346,22 @@ export function PlayerCardsPage() {
       />
     );
   } else if (rows.length === 0) {
-    const filtered = Boolean(search.trim()) || filterCount > 0;
-    body = filtered ? (
-      <EmptyState
-        variant="no-results"
-        message="Aucun joueur ne correspond à ces filtres."
-        actionLabel="Réinitialiser les filtres"
-        onAction={resetFilters}
-      />
-    ) : (
-      <EmptyState message="Aucun joueur dans le club pour l'instant." />
-    );
+    // §5 : dès qu'un filtre est actif (avec ou sans recherche), il peut être la
+    // cause du vide ; la recherche seule a son propre message.
+    if (filterCount > 0) {
+      body = (
+        <EmptyState
+          variant="no-results"
+          message="Aucun joueur ne correspond à ces filtres."
+          actionLabel="Réinitialiser les filtres"
+          onAction={resetFilters}
+        />
+      );
+    } else if (search.trim()) {
+      body = <EmptyState variant="no-results" message="Aucun joueur trouvé." />;
+    } else {
+      body = <EmptyState message="Aucun joueur dans le club pour l'instant." />;
+    }
   } else if (view === "table") {
     body = (
       <DataTable
@@ -417,7 +423,7 @@ export function PlayerCardsPage() {
                   <StatusBadge status={badge.status} detail={badge.detail} label={badge.label} />
                 </p>
               ) : null}
-              {!isDesktop ? <StatsStrip row={row} /> : null}
+              {!isDesktop ? <StatsStrip row={row} ordering={ordering} /> : null}
             </li>
           );
         })}

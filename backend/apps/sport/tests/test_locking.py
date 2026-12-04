@@ -84,6 +84,7 @@ def test_unlock_event_is_journalized_and_reopens_writes(ctx):
 
     # L'evenement redevient effectivement modifiable.
     attendance = services.mark_arrival(
-        session=session, membership=ctx.player, arrived_at=timezone.now(), marked_by=superuser
+        session=session, membership=ctx.player, arrived_at=timezone.now() - datetime.timedelta(days=1),
+        marked_by=superuser,
     )
     assert attendance.pk is not None

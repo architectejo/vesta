@@ -31,7 +31,7 @@ import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { DecommissionDetailModal } from "./DecommissionDetailModal";
 import { formatDateFr } from "./format";
-import { HolderSearch, type HolderSelection } from "./HolderSearch";
+import { holderPhrase, HolderSearch, type HolderSelection } from "./HolderSearch";
 import { getMaterialAccess } from "./materielAccess";
 import { ARTICLE_CATEGORY_OPTIONS, formatQuantity, quantityLabelOf } from "./materielLabels";
 import { MovementDetailModal } from "./MovementDetailModal";
@@ -93,7 +93,7 @@ function SectionCard({
                   {line.origin} · {line.acquisition_label}
                 </span>
                 <span className="block text-[13px] text-text-muted">
-                  chez {line.location} · {line.condition_display}
+                  {holderPhrase(line.location)} · {line.condition_display}
                 </span>
               </button>
             </li>
@@ -124,7 +124,7 @@ function SectionCard({
         {section.current_distribution.length > 0 ? (
           <p>
             Répartition actuelle :{" "}
-            {section.current_distribution.map((row) => `Chez ${row.holder_name} ${row.quantity}`).join(" · ")}
+            {section.current_distribution.map((row) => `${holderPhrase(row.holder_name, "Chez")} ${row.quantity}`).join(" · ")}
           </p>
         ) : null}
         <p className="text-[13px] text-text-muted">
@@ -351,7 +351,7 @@ export function RegisterPage() {
                           <span className="tabular-nums">{quantityLabelOf(exit)}</span>
                         </span>
                         <span className="block text-[13px] text-text-muted">
-                          {formatDateFr(exit.movement_date)} · chez {exit.location}
+                          {formatDateFr(exit.movement_date)} · {holderPhrase(exit.location)}
                         </span>
                       </button>
                     </li>
@@ -380,7 +380,7 @@ export function RegisterPage() {
                       </span>
                       <span className="block text-[13px] text-text-muted">
                         {dec.reason_display}
-                        {dec.reason_note ? ` — ${dec.reason_note}` : ""} · chez {dec.location} · signalé le{" "}
+                        {dec.reason_note ? ` — ${dec.reason_note}` : ""} · {holderPhrase(dec.location)} · signalé le{" "}
                         {formatDateFr(dec.noted_on)}
                       </span>
                     </button>

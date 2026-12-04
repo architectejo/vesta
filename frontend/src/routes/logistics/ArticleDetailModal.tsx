@@ -16,7 +16,7 @@ import { useClosingState } from "../../hooks/useClosingState";
 import { DecommissionDetailModal } from "./DecommissionDetailModal";
 import { DecommissionFlagModal } from "./DecommissionFlagModal";
 import { formatDateFr } from "./format";
-import { UNLOCATED_LABEL } from "./HolderSearch";
+import { holderPhrase } from "./HolderSearch";
 import { MovementDetailModal } from "./MovementDetailModal";
 import { RecordMovementModal } from "./RecordMovementModal";
 import { TransferModal } from "./TransferModal";
@@ -61,7 +61,7 @@ export function provenanceDetailLabel(provenance: Provenance): string {
   } else {
     dateText = `Acquis le ${formatDateFr(provenance.acquisition_date ?? provenance.movement_date)}`;
   }
-  return `${dateText} · chez ${provenance.holder?.name ?? UNLOCATED_LABEL}`;
+  return `${dateText} · ${holderPhrase(provenance.holder?.name)}`;
 }
 
 /** « Article » (détail) — fiche `logistique.md` §4.1, spec B4 §2.2. */

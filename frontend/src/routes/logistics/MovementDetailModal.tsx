@@ -5,6 +5,7 @@ import { Avatar, Modal } from "../../design-system";
 import { formatDateFr, formatDateTimeFr } from "./format";
 import { UNLOCATED_LABEL } from "./HolderSearch";
 import { formatQuantity } from "./materielLabels";
+import { formatAmount } from "../treasury/money";
 
 export interface MovementDetailModalProps {
   movementId: number | null;
@@ -171,7 +172,7 @@ export function MovementDetailModal({
                   <>
                     <p className="mt-1 text-text">
                       Dépense du {formatDateFr(expenseQuery.data.expense_date)} · {expenseQuery.data.category.name} ·{" "}
-                      {expenseQuery.data.amount} {expenseQuery.data.currency}
+                      {formatAmount(expenseQuery.data.amount, expenseQuery.data.currency)}
                     </p>
                     <button
                       type="button"

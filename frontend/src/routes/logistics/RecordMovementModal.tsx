@@ -28,6 +28,7 @@ import {
   type ArticleSearchResult,
   type PlayerSearchResult,
 } from "../../design-system";
+import { formatAmount } from "../treasury/money";
 import { formatDateFr, todayIsoDate } from "./format";
 import { HolderPicker } from "./HolderPicker";
 import { HolderSearch, type HolderSelection } from "./HolderSearch";
@@ -487,7 +488,7 @@ export function RecordMovementModal({ open, lockedArticle, level = 1, onClose, o
               emptyHint="Tapez une catégorie, une date ou un montant."
               renderOption={(row) => (
                 <span className="text-sm text-text">
-                  {row.reference} · {formatDateFr(row.expense_date)} · {row.category} · {row.amount} {row.currency}
+                  {row.reference} · {formatDateFr(row.expense_date)} · {row.category} · {formatAmount(row.amount, row.currency)}
                 </span>
               )}
               renderSelected={(row) =>

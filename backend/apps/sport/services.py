@@ -9,8 +9,9 @@ Perimetre construit a ce stade (taches 3.2 a 3.4)
   d'adhesion) et filtrage du motif affiche selon le role du lecteur
   (:func:`get_playability`, :func:`describe_reason_for_viewer`).
 - Verrouillage a minuit des seances/matchs, deverrouillage Superuser
-  journalise (:func:`is_event_locked`, :func:`ensure_event_writable`,
-  :func:`unlock_event`).
+  journalise jusqu'au re-verrouillage ou au minuit suivant
+  (:func:`is_event_locked`, :func:`ensure_event_writable`,
+  :func:`unlock_event`, :func:`relock_event`).
 - Seances : creation, pointage (arrivee, correction d'heure, absence
   excusee), repartition automatique/manuelle en equipe A/B avec la
   zone « Non repartis » a deux categories (10.2 n° 29, n° 38).
@@ -82,7 +83,7 @@ from __future__ import annotations
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -126,6 +127,8 @@ __all__ = [
     "is_event_locked",
     "ensure_event_writable",
     "unlock_event",
+    "relock_event",
+    "get_unlock_expires_at",
     "get_club_today",
     "get_next_upcoming_event",
     "create_session",
@@ -514,8 +517,22 @@ def ensure_playable(membership: Membership, *, actor) -> Playability:
 # ---------------------------------------------------------------------------
 
 
+def get_unlock_expires_at(event: Event, *, now: Optional[datetime] = None) -> Optional[datetime]:
+    """Fin du déverrouillage en cours, ou ``None`` s'il n'y en a pas (jamais
+    déverrouillé, re-verrouillé ou expiré). À défaut de re-verrouillage
+    manuel, il expire au minuit qui suit le déverrouillage, dans le fuseau du
+    club (10.3 n° 186) : calculé à la lecture, sans tâche périodique."""
+
+    if not event.unlocked_by_id or not event.unlocked_at:
+        return None
+    club_settings = _club_settings(event.club)
+    unlocked_day = event.unlocked_at.astimezone(_club_tz(club_settings)).date()
+    expires_at = _combine_local(unlocked_day + timedelta(days=1), time.min, club_settings)
+    return expires_at if (now or timezone.now()) < expires_at else None
+
+
 def is_event_locked(event: Event, *, now: Optional[datetime] = None) -> bool:
-    if event.unlocked_by_id:
+    if get_unlock_expires_at(event, now=now) is not None:
         return False
     return event.event_date < _club_today(event.club, now=now)
 
@@ -536,7 +553,8 @@ def ensure_event_writable(event: Event, *, actor) -> None:
 
 def unlock_event(event: Event, *, superuser, reason: str) -> Event:
     """Déverrouillage réservé au Superuser, motif obligatoire, journalisé
-    (CDC 4.7 ; CLAUDE.md règle n° 6)."""
+    (CDC 4.7 ; CLAUDE.md règle n° 6). Vaut jusqu'à :func:`relock_event`, au
+    plus tard jusqu'au minuit suivant (:func:`get_unlock_expires_at`)."""
 
     if not getattr(superuser, "is_superuser", False):
         raise SportPermissionError("Seul le Superuser peut déverrouiller un événement verrouillé.")
@@ -560,6 +578,34 @@ def unlock_event(event: Event, *, superuser, reason: str) -> Event:
         obj=event,
         before=before,
         after={"unlocked_by": superuser.id, "unlock_reason": reason},
+    )
+    return event
+
+
+def relock_event(event: Event, *, superuser) -> Event:
+    """Fin de correction : le Superuser re-verrouille (10.3 n° 186),
+    journalisé. Refusé s'il n'y a pas de déverrouillage en cours."""
+
+    if not getattr(superuser, "is_superuser", False):
+        raise SportPermissionError("Seul le Superuser peut re-verrouiller un événement.")
+    if get_unlock_expires_at(event) is None:
+        raise SportValidationError("Cet événement n'est pas déverrouillé.")
+    before = {
+        "unlocked_by": event.unlocked_by_id,
+        "unlocked_at": event.unlocked_at.isoformat(),
+        "unlock_reason": event.unlock_reason,
+    }
+    event.unlocked_by = None
+    event.unlocked_at = None
+    event.unlock_reason = ""
+    event.save(update_fields=["unlocked_by", "unlocked_at", "unlock_reason"])
+    log_action(
+        actor=superuser,
+        club=event.club,
+        action_type="sport.event_relocked",
+        obj=event,
+        before=before,
+        after={"unlocked_by": None, "unlocked_at": None, "unlock_reason": ""},
     )
     return event
 
@@ -791,9 +837,25 @@ FUTURE_ARRIVAL_MESSAGE = "L'heure ne peut pas être dans le futur."
 ARRIVAL_CLOCK_TOLERANCE = timedelta(minutes=2)
 
 
-def _ensure_arrival_not_future(arrived_at: datetime) -> None:
+OUT_OF_EVENT_DAY_MESSAGE = "L'heure doit être comprise dans la journée de la séance."
+
+
+def _ensure_arrival_within_event_day(event: Event, arrived_at: datetime) -> None:
+    """L'heure d'arrivée appartient à la journée de l'événement, dans le
+    fuseau du club, quel que soit le rôle (10.3 n° 194)."""
+
+    tz = _club_tz(_club_settings(event.club))
+    if arrived_at.astimezone(tz).date() != event.event_date:
+        raise SportValidationError(OUT_OF_EVENT_DAY_MESSAGE)
+
+
+def _ensure_arrival_time_valid(event: Event, arrived_at: datetime) -> None:
+    """Pointage unitaire et correction : ni dans le futur (à la marge
+    d'horloge près), ni hors de la journée de l'événement."""
+
     if arrived_at > timezone.now() + ARRIVAL_CLOCK_TOLERANCE:
         raise SportValidationError(FUTURE_ARRIVAL_MESSAGE)
+    _ensure_arrival_within_event_day(event, arrived_at)
 
 
 def mark_arrival(
@@ -820,7 +882,7 @@ def mark_arrival(
         if existing is not None:
             return existing
 
-    _ensure_arrival_not_future(arrived_at)
+    _ensure_arrival_time_valid(event, arrived_at)
     club_settings = _club_settings(session.club)
     cutoff_dt = _combine_local(event.event_date, session.late_arrival_cutoff, club_settings)
     status = Attendance.Status.PRESENT if arrived_at <= cutoff_dt else Attendance.Status.LATE_ABSENT
@@ -853,11 +915,17 @@ def correct_arrival_time(*, attendance: Attendance, new_arrived_at: datetime, ac
         actor, COACHING_STAFF_ROLES, club=attendance.club
     ):
         raise SportPermissionError("Seul le Coach (ou son assistant) corrige l'heure d'arrivée.")
-    _ensure_arrival_not_future(new_arrived_at)
+    _ensure_arrival_time_valid(event, new_arrived_at)
 
-    session = event.session
+    # Match : mêmes règles, sans équipes A/B, heure limite = coup d'envoi
+    # (comme :func:`mark_match_arrival`).
+    if event.kind == Event.Kind.MATCH:
+        session, cutoff_time = None, event.match.kickoff_time
+    else:
+        session = event.session
+        cutoff_time = session.late_arrival_cutoff
     club_settings = _club_settings(attendance.club)
-    cutoff_dt = _combine_local(event.event_date, session.late_arrival_cutoff, club_settings)
+    cutoff_dt = _combine_local(event.event_date, cutoff_time, club_settings)
     new_status = Attendance.Status.PRESENT if new_arrived_at <= cutoff_dt else Attendance.Status.LATE_ABSENT
 
     before_status = attendance.status
@@ -878,6 +946,8 @@ def correct_arrival_time(*, attendance: Attendance, new_arrived_at: datetime, ac
         after={"status": new_status, "arrived_at": new_arrived_at.isoformat()},
     )
 
+    if session is None:
+        return attendance
     if before_status == Attendance.Status.PRESENT and new_status == Attendance.Status.LATE_ABSENT:
         TeamAssignment.all_objects.filter(
             club=attendance.club_id, session=session, membership=attendance.membership
@@ -1419,7 +1489,7 @@ def mark_match_arrival(
         if existing is not None:
             return existing
 
-    _ensure_arrival_not_future(arrived_at)
+    _ensure_arrival_time_valid(event, arrived_at)
     club_settings = _club_settings(match.club)
     cutoff_dt = _combine_local(event.event_date, match.kickoff_time, club_settings)
     status = Attendance.Status.PRESENT if arrived_at <= cutoff_dt else Attendance.Status.LATE_ABSENT
@@ -1498,11 +1568,9 @@ def _validate_common_arrival(event: Event, arrived_at, actor) -> None:
 
     if not _is_coaching_staff(actor, event.club):
         raise SportPermissionError("Seuls le Coach et son assistant peuvent indiquer une heure d'arrivée commune.")
-    tz = _club_tz(_club_settings(event.club))
     if arrived_at > timezone.now():
         raise SportValidationError(FUTURE_ARRIVAL_MESSAGE)
-    if arrived_at.astimezone(tz).date() != event.event_date:
-        raise SportValidationError("L'heure doit être comprise dans la journée de la séance.")
+    _ensure_arrival_within_event_day(event, arrived_at)
 
 
 def mark_arrivals_bulk(*, event: Event, items, actor, arrived_at=None, batch_id=None) -> dict:

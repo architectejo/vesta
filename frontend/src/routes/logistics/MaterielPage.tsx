@@ -385,7 +385,9 @@ export function MaterielPage() {
             </div>
           ) : null}
         </div>
-      ) : overview.can_open ? (
+      ) : (
+        // Sans inventaire ouvert, la carte a toujours un contenu, que l'API
+        // autorise ou non une nouvelle ouverture (fiche §6.2).
         <div className="space-y-2">
           {overview.last_closed_inventory ? (
             <p className="text-sm text-text">
@@ -398,13 +400,13 @@ export function MaterielPage() {
               description="L'inventaire compare le stock compté au stock enregistré, une fois par trimestre."
             />
           )}
-          {access.canManageMaterial ? (
+          {overview.can_open && access.canManageMaterial ? (
             <Button size="sm" variant="primary" onClick={() => setConfirmOpenInventory(true)}>
               Ouvrir l'inventaire du {overview.openable_quarter_label_display}
             </Button>
           ) : null}
         </div>
-      ) : null}
+      )}
     </section>
   );
 

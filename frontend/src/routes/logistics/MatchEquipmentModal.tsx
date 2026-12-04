@@ -190,7 +190,7 @@ export function MatchEquipmentModal({
                   </div>
                 ) : (
                   <p className="text-[13px] text-text-muted">
-                    Retour chez {line.holder?.name ?? UNLOCATED_LABEL} ·{" "}
+                    {line.holder ? `Retour chez ${line.holder.name}` : `Retour : ${UNLOCATED_LABEL}`} ·{" "}
                     <button
                       type="button"
                       onClick={() => setHolderPickers((current) => ({ ...current, [line.article_id]: true }))}

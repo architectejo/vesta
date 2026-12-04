@@ -175,15 +175,20 @@ def serialize_eligibility_list(memberships, *, viewer, club) -> list[dict]:
 
 
 def serialize_event_common(event, *, viewer) -> dict:
+    # Un déverrouillage expiré n'est plus exposé (le journal le conserve).
+    expires_at = services.get_unlock_expires_at(event)
+    active = expires_at is not None
     return {
         "id": event.pk,
         "kind": event.kind,
         "event_date": event.event_date,
         "season_id": event.season_id,
         "is_locked": services.is_event_locked(event),
-        "unlocked_by": _actor(event.unlocked_by, viewer=viewer) if event.unlocked_by_id else None,
-        "unlocked_at": event.unlocked_at,
-        "unlock_reason": event.unlock_reason,
+        "unlocked_by": _actor(event.unlocked_by, viewer=viewer) if active else None,
+        "unlocked_at": event.unlocked_at if active else None,
+        "unlock_reason": event.unlock_reason if active else "",
+        "unlock_expires_at": expires_at,
+        "can_relock": bool(active and getattr(viewer, "is_superuser", False)),
     }
 
 

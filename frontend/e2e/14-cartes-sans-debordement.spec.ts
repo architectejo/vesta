@@ -141,6 +141,73 @@ test("cartes des joueurs : les squelettes tiennent à deux par ligne à 360 px",
   expect(Math.max(...boxes.map((b) => b.right))).toBeLessThanOrEqual(360);
 });
 
+/** Bandes de statistiques (§6) : nombre de lignes et débordement de la cellule. */
+function measureStrips(page: Page) {
+  return page.locator("[data-stats-strip]").evaluateAll((strips) =>
+    strips.map((strip) => {
+      const cell = strip.parentElement!.getBoundingClientRect();
+      const rects = Array.from(strip.children, (value) => value.getBoundingClientRect());
+      return {
+        text: strip.textContent,
+        lines: new Set(rects.map((r) => Math.round(r.top))).size,
+        height: strip.getBoundingClientRect().height,
+        lineHeight: parseFloat(getComputedStyle(strip).lineHeight),
+        outside: rects.some((r) => r.left < cell.left - 0.5 || r.right > cell.right + 0.5),
+      };
+    }),
+  );
+}
+
+test("cartes des joueurs : la bande de statistiques tient sur 2 lignes à 360 px, quel que soit le tri", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openSession(page);
+  // Valeurs à plusieurs chiffres : le cas le plus large d'une saison.
+  const stats = { ...STATS, matches_played: 38, goals: 25, assists: 14, attendance_rate: 100 };
+  await page.route("**/api/v1/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    let body: unknown = { count: 0, results: [], next: null, previous: null };
+    if (path.endsWith("/auth/terms/pending/")) body = null;
+    else if (path.endsWith("/clubs/profile/me/")) body = PROFILE;
+    else if (path.endsWith("/clubs/players/cards/")) {
+      body = {
+        count: ROWS.length,
+        limit: 24,
+        offset: 0,
+        has_more: false,
+        season_id: 1,
+        season_label: "2026-2027",
+        seasons: [{ id: 1, label: "2026-2027", is_current: true }],
+        can_see_availability: false,
+        can_compare: true,
+        results: ROWS.map((row) => ({ ...row, stats })),
+      };
+    }
+    return route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
+  });
+  await page.goto("/club/joueurs");
+  await expect(page.locator("[data-stats-strip]")).toHaveCount(ROWS.length);
+
+  let current = "Nom";
+  for (const [sort, last] of [
+    ["Nom", "6,8 note"],
+    ["Passes décisives", "14 passes décisives"],
+    ["Taux de présence", "100 % de présence"],
+  ]) {
+    if (sort !== current) {
+      await page.getByRole("button", { name: `Trier : ${current}` }).click();
+      await page.getByRole("dialog").getByRole("button", { name: sort, exact: true }).click();
+      current = sort;
+    }
+    await expect(page.locator("[data-stats-strip]").first()).toHaveText(`38 matchs · 25 buts · ${last}`);
+    for (const strip of await measureStrips(page)) {
+      expect(strip.lines, JSON.stringify(strip)).toBeLessThanOrEqual(2);
+      expect(strip.height, JSON.stringify(strip)).toBeLessThanOrEqual(2 * strip.lineHeight + 1);
+      expect(strip.outside, JSON.stringify(strip)).toBe(false);
+    }
+    await page.screenshot({ path: `test-results/cartes-bande-${last.replace(/[^a-z]+/gi, "-")}.png` });
+  }
+});
+
 for (const width of WIDTHS) {
   test(`cartes des joueurs : aucun défilement horizontal à ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width < 1024 ? 740 : 540 });

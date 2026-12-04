@@ -32,17 +32,18 @@ const CAPABILITIES_QUERY_KEY = ["treasury", "capabilities"] as const;
 
 interface ContributionTypeRowProps {
   type: ContributionType;
+  currency: string;
   canWrite: boolean;
   onOpen: (type: ContributionType) => void;
   onArchive: (type: ContributionType) => void;
 }
 
-function ContributionTypeRow({ type, canWrite, onOpen, onArchive }: ContributionTypeRowProps) {
+function ContributionTypeRow({ type, currency, canWrite, onOpen, onArchive }: ContributionTypeRowProps) {
   return (
     <article className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
       <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onOpen(type)}>
         <p className="font-medium text-text">{type.name}</p>
-        <p className="text-sm text-text-muted">{describeContributionType(type)}</p>
+        <p className="text-sm text-text-muted">{describeContributionType(type, currency)}</p>
       </button>
       {canWrite ? (
         <Button size="sm" variant="ghost" onClick={() => onArchive(type)}>
@@ -55,13 +56,14 @@ function ContributionTypeRow({ type, canWrite, onOpen, onArchive }: Contribution
 
 interface ContributionTypesCardProps {
   types: ContributionType[];
+  currency: string;
   canWrite: boolean;
   onCreate: () => void;
   onOpen: (type: ContributionType) => void;
   onArchive: (type: ContributionType) => void;
 }
 
-function ContributionTypesCard({ types, canWrite, onCreate, onOpen, onArchive }: ContributionTypesCardProps) {
+function ContributionTypesCard({ types, currency, canWrite, onCreate, onOpen, onArchive }: ContributionTypesCardProps) {
   return (
     <section className="rounded-lg bg-surface p-3 shadow-card sm:p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
@@ -83,6 +85,7 @@ function ContributionTypesCard({ types, canWrite, onCreate, onOpen, onArchive }:
             <ContributionTypeRow
               key={type.id}
               type={type}
+              currency={currency}
               canWrite={canWrite}
               onOpen={onOpen}
               onArchive={onArchive}
@@ -244,6 +247,7 @@ export function TresoreriePage() {
 
       <ContributionTypesCard
         types={typesQuery.data ?? []}
+        currency={currency}
         canWrite={canWrite}
         onCreate={() => openForm()}
         onOpen={openForm}

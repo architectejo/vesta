@@ -36,6 +36,7 @@ urlpatterns = [
     path("attendance/<int:pk>/", views.AttendanceCorrectionView.as_view(), name="attendance-correction"),
     # Événements génériques (verrouillage et incidents, communs séance/match)
     path("events/<int:pk>/unlock/", views.EventUnlockView.as_view(), name="event-unlock"),
+    path("events/<int:pk>/relock/", views.EventRelockView.as_view(), name="event-relock"),
     path("events/<int:pk>/incidents/", views.EventIncidentListCreateView.as_view(), name="event-incidents"),
     path("events/<int:pk>/evaluations/", views.EventEvaluationListCreateView.as_view(), name="event-evaluations"),
     path("suspensions/", views.SuspensionListView.as_view(), name="suspension-list"),

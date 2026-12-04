@@ -40,11 +40,11 @@ export function AssistanceCard() {
     <section className="rounded-lg bg-surface p-3 shadow-card sm:p-4" aria-label="Assistance sociale">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-text">Assistance sociale</h2>
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={() => setScalesOpen(true)}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="ghost" size="sm" className="-ml-3 whitespace-nowrap sm:ml-0" onClick={() => setScalesOpen(true)}>
             Voir les barèmes
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => setRequestOpen(true)}>
+          <Button variant="secondary" size="sm" className="whitespace-nowrap" onClick={() => setRequestOpen(true)}>
             Demander une assistance
           </Button>
         </div>

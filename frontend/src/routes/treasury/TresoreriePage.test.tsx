@@ -223,9 +223,9 @@ describe("TresoreriePage", () => {
       renderPage();
 
       expect(await screen.findByText("Mensuelle catégorie A", { selector: "p" })).toBeInTheDocument();
-      expect(screen.getByText("Obligatoire · Mensuelle · 20.00")).toBeInTheDocument();
+      expect(screen.getByText("Obligatoire · Mensuelle · 20 USD")).toBeInTheDocument();
       expect(screen.getByText("Libre · Ponctuelle")).toBeInTheDocument();
-      expect(screen.getByText("Obligatoire · Annuelle · 5.00")).toBeInTheDocument();
+      expect(screen.getByText("Obligatoire · Annuelle · 5 USD")).toBeInTheDocument();
       expect(screen.getByText("3 actifs")).toBeInTheDocument();
     });
   });

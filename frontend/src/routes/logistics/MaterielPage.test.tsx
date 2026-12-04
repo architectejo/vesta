@@ -126,6 +126,24 @@ describe("MaterielPage", () => {
     );
   });
 
+  it("inventaire du trimestre clôturé : la carte rappelle le dernier inventaire, sans bouton d'ouverture", async () => {
+    setup("steward");
+    vi.mocked(getMaterialOverview).mockResolvedValue({
+      ...OVERVIEW,
+      last_closed_inventory: {
+        id: 3,
+        quarter_label_display: "4e trimestre 2026",
+        closed_at: "2026-11-28T10:00:00Z",
+        closed_by: { name: "Paul" },
+      } as unknown as MaterialOverview["last_closed_inventory"],
+    });
+    renderWithProviders(<MaterielPage />);
+    expect(
+      await screen.findByText("Dernier inventaire : 4e trimestre 2026, clôturé le 28/11/2026."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Ouvrir l'inventaire/ })).not.toBeInTheDocument();
+  });
+
   it("catalogue : colonnes « Chez » et « À déclasser » lues depuis l'API", async () => {
     setup("president");
     renderWithProviders(<MaterielPage />);

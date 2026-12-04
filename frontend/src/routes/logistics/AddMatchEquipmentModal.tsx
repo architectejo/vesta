@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ApiError } from "../../api/client";
 import { searchArticles, type MatchEquipmentOutLine } from "../../api/logistics";
 import { HolderPicker } from "./HolderPicker";
-import { UNLOCATED_LABEL } from "./HolderSearch";
+import { holderPhrase } from "./HolderSearch";
 import { ArticleSearch, Button, IconButton, IconRemove, Modal, NumberField, type ArticleSearchResult } from "../../design-system";
 
 function apiErrorMessage(error: unknown): string {
@@ -155,7 +155,7 @@ export function AddMatchEquipmentModal({
                   />
                 ) : (
                   <p className="text-[13px] text-text-muted">
-                    Chez {line.article.suggestedHolder?.name ?? UNLOCATED_LABEL} ·{" "}
+                    {holderPhrase(line.article.suggestedHolder?.name, "Chez")} ·{" "}
                     <button
                       type="button"
                       onClick={() => updateLine(line.key, { pickerOpen: true })}

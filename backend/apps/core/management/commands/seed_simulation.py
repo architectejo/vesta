@@ -4,7 +4,7 @@ plan des lots, ``docs/lot0/plan-lots.md``).
 
 ``python manage.py seed_simulation --club <slug>``
 
-Peuple, pour un club DEJA EXISTANT (bureau, joueurs deja importes), les
+Peuple, pour un club de simulation DEJA EXISTANT (bureau, joueurs), les
 donnees operationnelles de chaque module via les VRAIS services metier
 (``apps.*.services``) -- jamais d'ecriture directe qui contournerait les
 regles metier -- pour que chaque donnee creee soit journalisee normalement
@@ -19,12 +19,11 @@ production, jamais dans les migrations) :
   pas SQLite (sauf base de test MySQL jetable autorisee explicitement par
   ``config.settings.test_mysql``, voir ``_guards.py``) : cette commande ne
   doit jamais tourner en production.
-- Ne touche jamais un club reel au-dela du club cible : ``--prepare-e2e-
-  accounts`` est refusee si le club cible a un seul compte reel, et le
-  mercato n'utilise qu'un autre club 100 % simulation.
-- Ne cree aucun joueur reel supplementaire au-dela du strict necessaire :
-  un seul compte synthetique est cree (voir ci-dessous), explicitement
-  nomme comme tel.
+- Decision client du 04/12/2026 : refuse, avant toute ecriture, tout club
+  ayant au moins un compte reel (voir ``non_simulation_account_emails``).
+  Le mercato n'utilise de meme qu'un autre club 100 % simulation.
+- Un seul compte supplementaire est cree : un compte synthetique
+  explicitement nomme comme tel (voir ci-dessous).
 
 Dates : aucune n'est figee. L'historique est place sur le « mois de
 reference » (dernier mois complet avant le jour du fuseau du club, avec le
@@ -34,10 +33,8 @@ presentes, pour ne rien dupliquer. La seance d'evaluation est datee du jour
 et rattachee a la saison qui couvre ce jour.
 
 Saisons : une saison absente est creee sur l'annee civile, jamais en
-chevauchement d'une saison existante. Sur un club ayant au moins un compte
-reel, la commande ne change jamais la saison courante et ne ferme aucune
-saison : elle est refusee avant toute ecriture si la saison courante n'est
-pas la seule et ne couvre pas le jour.
+chevauchement d'une saison existante ; celle qui couvre le jour devient la
+seule saison courante.
 
 Plus de code PIN (decision client du 11/10/2026, CLAUDE.md regle 7) : les
 actions sensibles se confirment par une modale cote interface et l'auteur
@@ -128,8 +125,8 @@ def is_simulation_email(email: str) -> bool:
 def non_simulation_account_emails(club) -> list[str]:
     """Emails des comptes non Superuser rattaches au club (adhesion de tout
     statut) qui ne sont PAS de domaine de simulation. Liste vide = club
-    100 % simulation (critere commun a ``--prepare-e2e-accounts`` et au
-    choix du club partenaire du mercato, audit de securite M1/m2)."""
+    100 % simulation (critere commun au club cible et au choix du club
+    partenaire du mercato, audit de securite M1/m2)."""
 
     emails = (
         Membership.all_objects.filter(club=club, user__is_superuser=False)
@@ -160,10 +157,10 @@ def _fr(day: datetime.date) -> str:
 
 class Command(BaseCommand):
     help = (
-        "Peuple un club existant avec un jeu de donnees de simulation complet "
+        "Peuple un club de simulation existant avec un jeu de donnees complet "
         "(seances, matchs, medical, logistique, mercato, AG, fil social) pour "
         "que la demo ne montre jamais un ecran vide (CDC 9.3). Reserve au "
-        "developpement (refuse si DEBUG=False)."
+        "developpement (refuse si DEBUG=False) et aux clubs sans aucun compte reel."
     )
 
     def add_arguments(self, parser):
@@ -182,12 +179,9 @@ class Command(BaseCommand):
             action="store_true",
             default=False,
             help=(
-                "Desactive par defaut. Tout ou rien : refusee (aucune donnee modifiee) si le club a au "
-                "moins un compte non Superuser dont l'email n'est pas de domaine de simulation "
-                "(example.com/.org/.net, *.local, *.test, *.example, *.localhost ; jamais *.invalid, "
-                "reserve aux adresses provisoires de comptes reels). Sinon : leve l'obligation de changer "
-                "le mot de passe initial et accepte la derniere version des CGU (journalise au nom du "
-                "compte Systeme), pour les sessions de recette e2e."
+                "Desactive par defaut. Leve l'obligation de changer le mot de passe initial et accepte "
+                "la derniere version des CGU (journalise au nom du compte Systeme), pour les sessions "
+                "de recette e2e."
             ),
         )
 
@@ -199,18 +193,16 @@ class Command(BaseCommand):
         except Club.DoesNotExist:
             raise CommandError(f"Aucun club avec le slug « {options['club']} ».") from None
 
-        if self.prepare_e2e_accounts:
-            # Tout ou rien (audit de securite M1), verifie AVANT toute
-            # ecriture : un club ayant le moindre compte reel est refuse.
-            real_emails = non_simulation_account_emails(club)
-            if real_emails:
-                raise CommandError(
-                    f"Option --prepare-e2e-accounts refusée : le club « {club.slug} » compte "
-                    f"{len(real_emails)} compte(s) dont l'adresse email n'est pas d'un domaine de simulation "
-                    "(example.com/.org/.net, .local, .test, .example, .localhost). Cette option lèverait "
-                    "l'obligation de changer le mot de passe initial et accepterait les CGU au nom de vraies "
-                    "personnes : elle est réservée aux clubs entièrement fictifs. Aucune donnée n'a été modifiée."
-                )
+        # Decision client du 04/12/2026 : verifie AVANT toute ecriture, un
+        # club ayant le moindre compte reel est refuse.
+        real_emails = non_simulation_account_emails(club)
+        if real_emails:
+            raise CommandError(
+                f"Commande refusée : le club « {club.slug} » a des comptes réels ({len(real_emails)} compte(s) "
+                "dont l'adresse email n'est pas d'un domaine de simulation : example.com/.org/.net, .local, "
+                ".test, .example, .localhost). La simulation est réservée aux clubs entièrement fictifs. "
+                "Aucune donnée n'a été modifiée."
+            )
 
         self.superuser_email = (
             options.get("superuser_email") or os.environ.get("VESTA_SIMULATION_SUPERUSER_EMAIL") or ""
@@ -311,19 +303,6 @@ class Command(BaseCommand):
         """Verification des saisons AVANT toute ecriture (lecture seule)."""
 
         self.today = sport_services.get_club_today(self.club)
-        if non_simulation_account_emails(self.club):
-            season = self._find_season_covering(self.today)
-            if (
-                season is None
-                or not season.is_current
-                or Season.all_objects.filter(club=self.club, is_current=True).exclude(pk=season.pk).exists()
-            ):
-                raise CommandError(
-                    f"Commande refusée : le club « {self.club.slug} » a des comptes réels et sa saison courante "
-                    f"n'est pas la seule saison courante couvrant le {_fr(self.today)}. La simulation ne change "
-                    "jamais la saison courante et ne ferme aucune saison d'un tel club. Aucune donnée n'a été "
-                    "modifiée."
-                )
         planned_years: set[int] = set()
         for day in (self.match_dates[-1], self.today):
             if day.year not in planned_years and self._find_season_covering(day) is None:
@@ -379,7 +358,7 @@ class Command(BaseCommand):
         )
         self.coach = self.coach_membership.user
 
-        real_players = list(
+        self.players = list(
             Membership.all_objects.filter(club=club, status=Membership.Status.ACTIVE)
             .exclude(user=self.president)
             .exclude(user__last_name="À définir")
@@ -387,7 +366,6 @@ class Command(BaseCommand):
             .select_related("user")
             .order_by("pk")
         )
-        self.players = real_players
         self.stdout.write(f"{len(self.players)} joueurs actifs disponibles (hors Président, hors placeholders).")
 
         self.stdout.write(f"Mois de référence de l'historique : {self.month_name} {self.month.year}.")
@@ -1203,16 +1181,13 @@ class Command(BaseCommand):
 
     # ------------------------------------------------------------------
     def _prepare_simulation_accounts(self) -> None:
-        """Club 100 % simulation uniquement (vérifié dans ``handle`` AVANT
-        toute écriture : la commande est refusée si le club a le moindre
-        compte non Superuser hors domaine de simulation -- jamais ``.invalid``,
-        réservé aux adresses provisoires de comptes réels ; voir
-        ``is_simulation_email``). Lève l'obligation de changer le mot de
-        passe initial et accepte la dernière version des CGU via le service
-        existant (``accept_terms``). Auteur au journal : le compte
-        « Système » (la commande), jamais le joueur ; l'acceptation des CGU,
-        que le signal attribue à l'utilisateur, reçoit en plus une entrée
-        explicite « acceptation simulée » au nom du Système."""
+        """Lève l'obligation de changer le mot de passe initial et accepte la
+        dernière version des CGU via le service existant (``accept_terms``).
+        Le club est 100 % simulation (vérifié dans ``handle`` avant toute
+        écriture). Auteur au journal : le compte « Système » (la commande),
+        jamais le joueur ; l'acceptation des CGU, que le signal attribue à
+        l'utilisateur, reçoit en plus une entrée explicite « acceptation
+        simulée » au nom du Système."""
 
         if not getattr(self, "prepare_e2e_accounts", False):
             self.stdout.write(
@@ -1230,11 +1205,8 @@ class Command(BaseCommand):
             .distinct()
             .order_by("pk")
         )
-        password_waived = terms_accepted = skipped_real = 0
+        password_waived = terms_accepted = 0
         for user in users:
-            if not is_simulation_email(user.email):
-                skipped_real += 1
-                continue
             if user.must_change_password:
                 user.must_change_password = False
                 user.save(update_fields=["must_change_password"])
@@ -1262,5 +1234,5 @@ class Command(BaseCommand):
             self.stdout.write("  Aucune version des CGU publiée : acceptation non effectuée.")
         self.stdout.write(
             f"  Comptes de simulation : {password_waived} mot(s) de passe initial(aux) levé(s), "
-            f"{terms_accepted} acceptation(s) des CGU ; {skipped_real} compte(s) réel(s) non modifié(s)."
+            f"{terms_accepted} acceptation(s) des CGU."
         )

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { getContributeInfo, getMyBalance } from "../../api/treasury";
 import { listSuspensions } from "../../api/sport";
 import { Button, EmptyState, Skeleton, StatusBadge } from "../../design-system";
+import { formatAmount } from "../treasury/money";
 
 /**
  * Carte « Ma situation » (club-accueil.md §4 point 4). Jamais d'état vide
@@ -69,7 +70,7 @@ export function MaSituationCard({ membershipId }: { membershipId: number }) {
             ) : null}
           </div>
           <p className="text-xl font-semibold tabular-nums text-text">
-            Solde : {balanceQuery.data.balance} {balanceQuery.data.currency}
+            Solde : {formatAmount(balanceQuery.data.balance, balanceQuery.data.currency)}
           </p>
           <p className="text-sm text-text-muted">{balanceQuery.data.reason}</p>
           <div className="flex flex-wrap items-center gap-2 pt-1">

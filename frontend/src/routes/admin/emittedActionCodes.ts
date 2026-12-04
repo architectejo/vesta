@@ -112,6 +112,7 @@ export const EMITTED_ACTION_CODES: readonly string[] = [
   "sport.composition_updated",
   "sport.evaluation_created",
   "sport.evaluation_updated",
+  "sport.event_relocked",
   "sport.event_unlocked",
   "sport.goal_added",
   "sport.goal_deleted",

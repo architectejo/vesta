@@ -47,7 +47,7 @@ describe("libellés de provenance", () => {
       provenanceDetailLabel(
         provenance(1, { acquisition_date_unknown: true, acquisition_date: null, acquisition_date_note: "comité", holder: null }),
       ),
-    ).toBe("Date inconnue — comité · chez Non localisé");
+    ).toBe("Date inconnue — comité · Non localisé");
   });
 });
 

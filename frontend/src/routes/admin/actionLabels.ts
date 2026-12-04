@@ -163,6 +163,7 @@ const ACTION_LABELS: Readonly<Record<string, string>> = {
   "sport.composition_removed": "Joueur retiré de la composition",
   "sport.evaluation_created": "Évaluation enregistrée",
   "sport.evaluation_updated": "Évaluation modifiée",
+  "sport.event_relocked": "Événement re-verrouillé",
   "sport.event_unlocked": "Événement déverrouillé",
   "sport.goal_updated": "But modifié",
   "sport.goal_deleted": "But supprimé",

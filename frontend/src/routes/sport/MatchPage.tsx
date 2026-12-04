@@ -55,10 +55,13 @@ import {
   BulkHeaderBar,
   BulkResultModal,
 } from "./BulkAttendance";
+import { arrivalMode, arrivalUnavailableMessage } from "./arrivalDay";
+import { ArrivalTimeModal } from "./ArrivalTimeModal";
 import { IncidentModal } from "./IncidentModal";
 import { useBulkAttendance, type BulkAttendanceState } from "./useBulkAttendance";
 import { MatchComposeModal } from "./MatchComposeModal";
 import { OFFLINE_ACTION_MESSAGE, useOnlineStatus } from "../logistics/useOnlineStatus";
+import { RelockBanner } from "./RelockBanner";
 import { getSportAccess } from "./sportAccess";
 import { formatTime, useClubTimeZone } from "./sportTime";
 
@@ -127,6 +130,8 @@ interface PendingMatchAttendance {
   membershipId: number;
   clientUuid: string;
   clientRecordedAt: string;
+  /** Heure saisie pour un jour passé ; absente = heure de la saisie. */
+  arrivedAt?: string;
 }
 
 function matchTypeLabel(type: MatchType): string {
@@ -309,7 +314,7 @@ function MatchAttendanceCard({
   roster: { membership_id: number; first_name: string; last_name: string; photo: string | null; jersey_number: number | null }[];
   canRecord: boolean;
   pendingIds: Set<number>;
-  onMark: (membershipId: number) => void;
+  onMark: (membershipId: number, arrivedAt?: string) => Promise<string | undefined>;
   bulk: BulkAttendanceState;
 }) {
   const tz = useClubTimeZone();
@@ -319,11 +324,15 @@ function MatchAttendanceCard({
   const canBulk = match.capabilities?.can_bulk_mark ?? false;
   const canBulkExcuse = match.capabilities?.can_bulk_excuse ?? false;
   const canSetTime = match.capabilities?.can_set_arrival_time ?? false;
-  const selecting = bulk.active && canBulk;
+  const mode = arrivalMode(match.event_date, tz, canSetTime);
+  // Hors du jour de l'événement, la sélection ne sert que s'il reste une action possible.
+  const canSelect = canBulk && (mode !== "unavailable" || canBulkExcuse);
+  const selecting = bulk.active && canSelect;
   const stopBulk = bulk.stop;
+  const [timeForId, setTimeForId] = useState<number | null>(null);
   useEffect(() => {
-    if (bulk.active && !canBulk) stopBulk();
-  }, [bulk.active, canBulk, stopBulk]);
+    if (bulk.active && !canSelect) stopBulk();
+  }, [bulk.active, canSelect, stopBulk]);
 
   const byMember = useMemo(() => {
     const map = new Map<number, Attendance>();
@@ -343,7 +352,7 @@ function MatchAttendanceCard({
     <section className="rounded-md border border-border p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-text">Pointage</h2>
-        {canBulk && !selecting ? (
+        {canSelect && !selecting ? (
           <Button size="sm" variant="secondary" onClick={bulk.start}>
             Sélectionner
           </Button>
@@ -364,6 +373,11 @@ function MatchAttendanceCard({
         <span className="text-status-danger-fg">En retard {match.attendance_counts.late}</span>
         <span className="text-text-muted">Non pointés {match.attendance_counts.not_marked}</span>
       </p>
+      {canRecord && mode === "unavailable" ? (
+        <Banner variant="info" className="mb-2">
+          {arrivalUnavailableMessage("match", match.event_date, tz)}
+        </Banner>
+      ) : null}
       <ul className="divide-y divide-border">
         {match.attendances.map((a) => (
           <li key={a.id} className="flex items-center gap-3 py-1.5">
@@ -397,14 +411,18 @@ function MatchAttendanceCard({
                 </li>
               );
             })
-          : canRecord
+          : canRecord && mode !== "unavailable"
           ? notMarked.map((p) => (
               <li key={p.membership_id} className="flex items-center gap-3 py-1.5">
                 <Avatar name={`${p.first_name} ${p.last_name}`} photoUrl={p.photo} size={32} />
                 <span className="min-w-0 flex-1 break-words text-sm text-text">
                   {p.first_name} {p.last_name}
                 </span>
-                <Button size="sm" variant="secondary" onClick={() => onMark(p.membership_id)}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => (mode === "now" ? void onMark(p.membership_id) : setTimeForId(p.membership_id))}
+                >
                   Arrivé
                 </Button>
               </li>
@@ -428,6 +446,7 @@ function MatchAttendanceCard({
       {selecting ? (
         <BulkActionBar
           count={bulk.selected.length}
+          canArrive={mode !== "unavailable"}
           canExcuse={canBulkExcuse}
           submitting={bulk.submitting}
           onArrive={() => {
@@ -446,6 +465,7 @@ function MatchAttendanceCard({
         timeZone={tz}
         players={selectedPlayers}
         canSetTime={canSetTime}
+        requireTime={mode === "enter_time"}
         eventDate={match.event_date}
         lateCutoff={match.kickoff_time}
         submitting={bulk.submitting}
@@ -462,6 +482,16 @@ function MatchAttendanceCard({
         onConfirm={(request) => void bulk.submit(request).then((ok) => ok && setExcuseOpen(false))}
       />
       <BulkResultModal summary={bulk.summary} nameOf={nameOf} onClose={bulk.clearSummary} />
+      {timeForId !== null ? (
+        <ArrivalTimeModal
+          playerName={nameOf(timeForId)}
+          kind="match"
+          eventDate={match.event_date}
+          timeZone={tz}
+          onClose={() => setTimeForId(null)}
+          onSubmit={(arrivedAt) => onMark(timeForId, arrivedAt)}
+        />
+      ) : null}
     </section>
   );
 }
@@ -776,13 +806,17 @@ export function MatchPage() {
     processItem: async (payload) => {
       await markMatchAttendance(matchId, {
         membership_id: payload.membershipId,
-        arrived_at: payload.clientRecordedAt,
+        arrived_at: payload.arrivedAt ?? payload.clientRecordedAt,
         client_uuid: payload.clientUuid,
         client_recorded_at: payload.clientRecordedAt,
       });
       void queryClient.invalidateQueries({ queryKey: ["sport", "match", matchId] });
     },
-    onRejected: (_payload, message) => showToast(message),
+    onRejected: (payload, message) => {
+      const player = rosterQuery.data?.find((p) => p.membership_id === payload.membershipId);
+      const name = player ? `${player.first_name} ${player.last_name}` : `joueur n° ${payload.membershipId}`;
+      showToast(`Le pointage de ${name} n'a pas été retenu : ${message}`);
+    },
   });
 
   // Déclaration de blessure hors connexion (CDC 6.6 ; medical.md §4.1).
@@ -809,31 +843,40 @@ export function MatchPage() {
 
   const pendingIds = new Set(pendingQueue.items.map((i) => i.payload.membershipId));
 
-  async function handleMark(membershipId: number): Promise<void> {
+  /**
+   * `enteredAt` : heure saisie pour un jour passé (le message d'erreur est
+   * alors renvoyé à la modale) ; sinon pointage immédiat.
+   */
+  async function handleMark(membershipId: number, enteredAt?: string): Promise<string | undefined> {
     const clientUuid = crypto.randomUUID();
     const clientRecordedAt = new Date().toISOString();
+    const arrivedAt = enteredAt ?? clientRecordedAt;
+    const queued = { membershipId, clientUuid, clientRecordedAt, arrivedAt: enteredAt };
     if (!navigator.onLine) {
-      pendingQueue.enqueue({ membershipId, clientUuid, clientRecordedAt });
+      pendingQueue.enqueue(queued);
       showToast("Pointage enregistré sur ce téléphone. Il sera envoyé au retour du réseau.");
-      return;
+      return undefined;
     }
     try {
       await markMatchAttendance(matchId, {
         membership_id: membershipId,
-        arrived_at: clientRecordedAt,
+        arrived_at: arrivedAt,
         client_uuid: clientUuid,
         client_recorded_at: clientRecordedAt,
       });
       void queryClient.invalidateQueries({ queryKey: ["sport", "match", matchId] });
-      showToast(`Pointé à ${formatTime(clientRecordedAt, tz)}.`);
+      showToast(`Pointé à ${formatTime(arrivedAt, tz)}.`);
     } catch (error) {
       if (error instanceof ApiError && error.status === 0) {
-        pendingQueue.enqueue({ membershipId, clientUuid, clientRecordedAt });
+        pendingQueue.enqueue(queued);
         showToast("Vous êtes hors connexion. Le pointage sera envoyé au retour du réseau.");
       } else {
-        showToast(error instanceof ApiError ? error.detail : "Pointage non enregistré. Réessayez.");
+        const message = error instanceof ApiError ? error.detail : "Pointage non enregistré. Réessayez.";
+        if (!enteredAt) showToast(message);
+        return message;
       }
     }
+    return undefined;
   }
 
   async function handleRemove(membershipId: number): Promise<void> {
@@ -967,6 +1010,7 @@ export function MatchPage() {
         <Banner variant="danger">L'adversaire a refusé le défi.</Banner>
       ) : null}
       {match.is_locked ? <Banner variant="readonly">Ce match est verrouillé : lecture seule (les buts restent modifiables).</Banner> : null}
+      <RelockBanner kind="match" event={match} onRelocked={refreshMatch} />
 
       {access.canManageMatch && !match.is_locked ? (
         <div className="space-y-1">
@@ -1075,7 +1119,7 @@ export function MatchPage() {
         roster={roster}
         canRecord={access.canRecordAttendance && !match.is_locked}
         pendingIds={pendingIds}
-        onMark={(id) => void handleMark(id)}
+        onMark={handleMark}
         bulk={bulk}
       />
 

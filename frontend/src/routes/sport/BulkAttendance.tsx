@@ -88,12 +88,15 @@ export function BulkHeaderBar({
 
 export function BulkActionBar({
   count,
+  canArrive = true,
   canExcuse,
   submitting,
   onArrive,
   onExcuse,
 }: {
   count: number;
+  /** Faux quand aucune arrivée ne peut être pointée pour le jour de l'événement. */
+  canArrive?: boolean;
   canExcuse: boolean;
   submitting: boolean;
   onArrive: () => void;
@@ -115,9 +118,11 @@ export function BulkActionBar({
             Absent excusé
           </Button>
         ) : null}
-        <Button variant="primary" disabled={none || submitting} loading={submitting} onClick={onArrive}>
-          Pointer l'arrivée ({count})
-        </Button>
+        {canArrive ? (
+          <Button variant="primary" disabled={none || submitting} loading={submitting} onClick={onArrive}>
+            Pointer l'arrivée ({count})
+          </Button>
+        ) : null}
       </div>
       {none ? <span className="sr-only">Cochez au moins un joueur.</span> : null}
     </div>
@@ -149,6 +154,7 @@ export function BulkConfirmModal({
   open,
   players,
   canSetTime,
+  requireTime = false,
   eventDate,
   lateCutoff,
   timeZone: tz,
@@ -166,6 +172,8 @@ export function BulkConfirmModal({
   blockedCount?: number;
   /** `capabilities.can_set_arrival_time` renvoyé par l'API. */
   canSetTime: boolean;
+  /** Événement d'un jour passé : l'heure commune est obligatoire (10.3 n° 194). */
+  requireTime?: boolean;
   /** Date de l'événement (AAAA-MM-JJ), pour construire l'heure commune. */
   eventDate: string;
   /** Fuseau IANA du club : heure commune saisie et affichée à l'heure du club. */
@@ -187,15 +195,18 @@ export function BulkConfirmModal({
     const current = new Date();
     setNow(current);
     setCustomOn(false);
-    setTime(nowTimeHHMM(tz, current));
+    // Sur un jour passé, aucune heure n'est proposée : elle doit être saisie.
+    setTime(requireTime ? "" : nowTimeHHMM(tz, current));
     // L'heure proposée suit le fuseau du club, connu après l'ouverture parfois.
-  }, [open, tz]);
+  }, [open, tz, requireTime]);
 
   // Heure commune saisie à l'heure du club (CLAUDE.md §7), envoyée en UTC.
-  const arrivedAt = customOn && time ? new Date(combineDateTimeToIso(eventDate, time, tz)) : null;
-  const effective = arrivedAt && !Number.isNaN(arrivedAt.getTime()) ? arrivedAt : now;
-  const effectiveHm = nowTimeHHMM(tz, effective);
-  const afterCutoff = Boolean(lateCutoff) && effectiveHm > lateCutoff!.slice(0, 5);
+  const useCustom = requireTime || customOn;
+  const parsed = useCustom && time ? new Date(combineDateTimeToIso(eventDate, time, tz)) : null;
+  const arrivedAt = parsed && !Number.isNaN(parsed.getTime()) ? parsed : null;
+  const missingTime = requireTime && !arrivedAt;
+  const effectiveHm = nowTimeHHMM(tz, arrivedAt ?? now);
+  const afterCutoff = !missingTime && Boolean(lateCutoff) && effectiveHm > lateCutoff!.slice(0, 5);
 
   return (
     <ConfirmDialog
@@ -207,17 +218,13 @@ export function BulkConfirmModal({
       loading={submitting}
       error={error}
       onCancel={onCancel}
-      onConfirm={() =>
-        onConfirm({
-          action: "arrive",
-          arrivedAt: customOn && arrivedAt && !Number.isNaN(arrivedAt.getTime()) ? arrivedAt.toISOString() : undefined,
-        })
-      }
+      confirmDisabled={missingTime}
+      onConfirm={() => onConfirm({ action: "arrive", arrivedAt: arrivedAt?.toISOString() })}
       description={
         <div className="space-y-2">
           <p className="text-text">
-            Heure enregistrée : {customOn ? effectiveHm : formatTime(now.toISOString(), tz)}
-            {customOn ? "" : " (heure de ce téléphone)"}.
+            Heure enregistrée : {missingTime ? "à saisir" : useCustom ? effectiveHm : formatTime(now.toISOString(), tz)}
+            {useCustom ? "" : " (heure de ce téléphone)"}.
           </p>
           {afterCutoff ? (
             <Banner variant="warning">
@@ -232,10 +239,12 @@ export function BulkConfirmModal({
           ) : null}
           <p>Ordre d'arrivée retenu : l'ordre dans lequel vous les avez cochés.</p>
           <p className="font-medium text-text">Un pointage ne peut pas être retiré ensuite.</p>
-          {canSetTime ? (
+          {canSetTime || requireTime ? (
             <div className="space-y-1">
-              <Checkbox checked={customOn} onChange={setCustomOn} label="Indiquer une autre heure d'arrivée" />
-              {customOn ? (
+              {requireTime ? null : (
+                <Checkbox checked={customOn} onChange={setCustomOn} label="Indiquer une autre heure d'arrivée" />
+              )}
+              {useCustom ? (
                 <label className="block text-sm font-medium text-text">
                   Heure d'arrivée commune
                   <input
@@ -245,7 +254,9 @@ export function BulkConfirmModal({
                     className="mt-1 h-control-md w-full rounded-sm border border-border-strong bg-surface px-3 text-base"
                   />
                   <span className="mt-1 block text-xs font-normal text-text-muted">
-                    Utile si le groupe est arrivé avant que vous ayez pu le pointer.
+                    {requireTime
+                      ? "La journée est passée : saisissez l'heure à laquelle le groupe est arrivé."
+                      : "Utile si le groupe est arrivé avant que vous ayez pu le pointer."}
                   </span>
                 </label>
               ) : null}

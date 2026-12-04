@@ -171,13 +171,13 @@ describe("AccueilPage", () => {
   it("affiche toujours une valeur dans « Ma situation », jamais un état vide", async () => {
     renderPage();
     expect(await screen.findByText("Ma situation")).toBeInTheDocument();
-    expect(await screen.findByText(/Solde : 0.00 USD/)).toBeInTheDocument();
+    expect(await screen.findByText(/Solde : 0 USD/)).toBeInTheDocument();
     expect(await screen.findByText("Le joueur est en ordre.")).toBeInTheDocument();
   });
 
   it("masque le bouton « Contribuer » si le club n'a pas configuré de lien de paiement", async () => {
     renderPage();
-    await screen.findByText(/Solde : 0.00 USD/);
+    await screen.findByText(/Solde : 0 USD/);
     expect(screen.queryByText("Contribuer")).not.toBeInTheDocument();
   });
 
@@ -242,6 +242,8 @@ describe("AccueilPage", () => {
       unlocked_by: null,
       unlocked_at: null,
       unlock_reason: "",
+      unlock_expires_at: null,
+      can_relock: false,
       gathering_time: "07:30:00",
       late_arrival_cutoff: "08:00:00",
       location: "",
@@ -301,6 +303,8 @@ describe("AccueilPage", () => {
       unlocked_by: null,
       unlocked_at: null,
       unlock_reason: "",
+      unlock_expires_at: null,
+      can_relock: false,
       kickoff_time: "15:00:00",
       opponent: "FC Rivaux",
       match_type: "friendly",

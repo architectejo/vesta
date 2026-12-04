@@ -95,6 +95,8 @@ beforeEach(() => {
     unlocked_by: null,
     unlocked_at: null,
     unlock_reason: "",
+    unlock_expires_at: null,
+    can_relock: false,
     gathering_time: "07:30:00",
     late_arrival_cutoff: "08:00:00",
     location: "Terrain A",

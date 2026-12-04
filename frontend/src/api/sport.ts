@@ -39,6 +39,9 @@ export interface EventCommon {
   unlocked_by: ActorBrief | null;
   unlocked_at: string | null;
   unlock_reason: string;
+  /** Fin du déverrouillage en cours (re-verrouillage automatique), sinon null. */
+  unlock_expires_at: string | null;
+  can_relock: boolean;
 }
 
 export type AttendanceStatus = "present" | "late_absent" | "absent" | "excused_absent";
@@ -210,6 +213,11 @@ export function placeTeamPlayer(
 
 export function unlockEvent(eventId: number, reason: string) {
   return apiPost<EventCommon>(`/sport/events/${eventId}/unlock/`, { reason });
+}
+
+/** Fin de correction : re-verrouillage en session de support (10.3 n° 186). */
+export function relockEvent(eventId: number) {
+  return apiPost<EventCommon>(`/sport/events/${eventId}/relock/`);
 }
 
 export type IncidentType = "yellow_card" | "red_card" | "internal_sanction";

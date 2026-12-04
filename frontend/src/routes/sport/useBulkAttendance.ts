@@ -26,6 +26,8 @@ export interface BulkOfflineItem {
   membershipId: number;
   clientUuid: string;
   clientRecordedAt: string;
+  /** Heure d'arrivée saisie ; absente = heure de la saisie (`clientRecordedAt`). */
+  arrivedAt?: string;
 }
 
 export interface BulkSummary {
@@ -181,7 +183,8 @@ export function useBulkAttendance({ kind, eventId, onChanged, enqueueOffline }: 
               enqueueOffline({
                 membershipId: it.membership_id,
                 clientUuid: it.client_uuid!,
-                clientRecordedAt: request.arrivedAt ?? it.client_recorded_at!,
+                clientRecordedAt: it.client_recorded_at!,
+                arrivedAt: request.arrivedAt,
               });
             }
             showToast(

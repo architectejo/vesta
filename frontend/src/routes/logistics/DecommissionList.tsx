@@ -1,7 +1,7 @@
 import type { Decommission } from "../../api/logistics";
 import { StatusBadge } from "../../design-system";
 import { formatDateFr } from "./format";
-import { UNLOCATED_LABEL } from "./HolderSearch";
+import { holderPhrase } from "./HolderSearch";
 import { decommissionStatusKey, formatQuantity } from "./materielLabels";
 
 /** Lignes de déclassement (carte « À déclasser » et sa liste complète, spec B4 §3.1). */
@@ -30,7 +30,7 @@ export function DecommissionRows({
               </span>
               <span className="block text-[13px] text-text-muted">
                 {row.reason_display}
-                {row.reason_note ? ` — ${row.reason_note}` : ""} · chez {row.holder?.name ?? UNLOCATED_LABEL} · signalé
+                {row.reason_note ? ` — ${row.reason_note}` : ""} · {holderPhrase(row.holder?.name)} · signalé
                 le {formatDateFr(row.noted_on)}
               </span>
             </span>

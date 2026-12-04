@@ -71,7 +71,7 @@ describe("RecordMovementModal", () => {
     await user.click(screen.getByRole("button", { name: "Achat" }));
     expect(screen.queryByText(/nécessite un accès aux dépenses/)).not.toBeInTheDocument();
     await user.type(screen.getByRole("combobox", { name: "Rechercher une dépense" }), "40");
-    expect(await screen.findByText(/D-9 · 02\/10\/2026 · Équipement · 40.00 USD/)).toBeInTheDocument();
+    expect(await screen.findByText(/D-9 · 02\/10\/2026 · Équipement · 40 USD/)).toBeInTheDocument();
     expect(searchLinkableExpenses).toHaveBeenCalledWith("40");
     expect(getExpenses).not.toHaveBeenCalled();
   });
