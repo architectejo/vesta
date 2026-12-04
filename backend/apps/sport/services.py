@@ -784,6 +784,18 @@ def _existing_attendance_for_client_uuid(event: Event, membership: Membership, c
     return existing
 
 
+FUTURE_ARRIVAL_MESSAGE = "L'heure ne peut pas être dans le futur."
+
+# L'heure d'un pointage unitaire vient de l'appareil (6.6, hors connexion) :
+# même marge d'horloge en avance que pour les encaissements de trésorerie.
+ARRIVAL_CLOCK_TOLERANCE = timedelta(minutes=2)
+
+
+def _ensure_arrival_not_future(arrived_at: datetime) -> None:
+    if arrived_at > timezone.now() + ARRIVAL_CLOCK_TOLERANCE:
+        raise SportValidationError(FUTURE_ARRIVAL_MESSAGE)
+
+
 def mark_arrival(
     *,
     session: Session,
@@ -808,6 +820,7 @@ def mark_arrival(
         if existing is not None:
             return existing
 
+    _ensure_arrival_not_future(arrived_at)
     club_settings = _club_settings(session.club)
     cutoff_dt = _combine_local(event.event_date, session.late_arrival_cutoff, club_settings)
     status = Attendance.Status.PRESENT if arrived_at <= cutoff_dt else Attendance.Status.LATE_ABSENT
@@ -840,6 +853,7 @@ def correct_arrival_time(*, attendance: Attendance, new_arrived_at: datetime, ac
         actor, COACHING_STAFF_ROLES, club=attendance.club
     ):
         raise SportPermissionError("Seul le Coach (ou son assistant) corrige l'heure d'arrivée.")
+    _ensure_arrival_not_future(new_arrived_at)
 
     session = event.session
     club_settings = _club_settings(attendance.club)
@@ -1405,6 +1419,7 @@ def mark_match_arrival(
         if existing is not None:
             return existing
 
+    _ensure_arrival_not_future(arrived_at)
     club_settings = _club_settings(match.club)
     cutoff_dt = _combine_local(event.event_date, match.kickoff_time, club_settings)
     status = Attendance.Status.PRESENT if arrived_at <= cutoff_dt else Attendance.Status.LATE_ABSENT
@@ -1485,7 +1500,7 @@ def _validate_common_arrival(event: Event, arrived_at, actor) -> None:
         raise SportPermissionError("Seuls le Coach et son assistant peuvent indiquer une heure d'arrivée commune.")
     tz = _club_tz(_club_settings(event.club))
     if arrived_at > timezone.now():
-        raise SportValidationError("L'heure ne peut pas être dans le futur.")
+        raise SportValidationError(FUTURE_ARRIVAL_MESSAGE)
     if arrived_at.astimezone(tz).date() != event.event_date:
         raise SportValidationError("L'heure doit être comprise dans la journée de la séance.")
 

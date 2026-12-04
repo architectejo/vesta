@@ -20,7 +20,7 @@ from apps.core.roles import get_active_roles
 from apps.medical.tests.conftest import build_medical_club_context
 from apps.notifications.models import Notification
 from apps.sport.models import Incident, Match
-from apps.sport.tests.conftest import build_sport_club_context, client_for, make_member
+from apps.sport.tests.conftest import build_sport_club_context, client_for, evening_clock, make_member  # noqa: F401
 from apps.sport.tests.factories import MatchFactory, SessionFactory
 
 pytestmark = pytest.mark.django_db
@@ -296,6 +296,7 @@ def staff_ctx():
     return ctx, assistant
 
 
+@pytest.mark.usefixtures("evening_clock")
 @pytest.mark.parametrize("who", ["coach", "assistant"])
 def test_sport_families_are_open_to_coach_and_assistant(staff_ctx, who):
     ctx, assistant = staff_ctx
@@ -366,6 +367,7 @@ def test_sport_families_are_open_to_coach_and_assistant(staff_ctx, who):
     assert client.delete(detail_url).status_code == status.HTTP_204_NO_CONTENT
 
 
+@pytest.mark.usefixtures("evening_clock")
 @pytest.mark.parametrize("who", ["coach", "assistant"])
 def test_evaluations_open_to_coach_and_assistant(staff_ctx, who):
     ctx, assistant = staff_ctx

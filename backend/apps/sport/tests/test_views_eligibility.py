@@ -16,6 +16,7 @@ import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.tests.factories import SuperuserFactory
@@ -26,7 +27,7 @@ from apps.sport.models import Suspension
 from apps.sport.tests.conftest import client_for, make_debtor, make_member
 from apps.sport.tests.factories import EventFactory
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("evening_clock")]
 
 URL = "sport:eligibility-list"
 
@@ -257,7 +258,9 @@ def test_superuser_en_session_de_support_ne_voit_qu_indisponible(ctx, blocked):
     from apps.licences.tests.factories import SupportSessionFactory
 
     superuser = SuperuserFactory()
-    support_session = SupportSessionFactory(superuser=superuser, club=ctx.club)
+    # ``started_at`` explicite : la factory garde une référence à la vraie
+    # ``timezone.now`` et ignorerait l'horloge de ``evening_clock``.
+    support_session = SupportSessionFactory(superuser=superuser, club=ctx.club, started_at=timezone.now())
     response = APIClient().get(
         reverse(URL),
         HTTP_AUTHORIZATION=f"Bearer {RefreshToken.for_user(superuser).access_token}",

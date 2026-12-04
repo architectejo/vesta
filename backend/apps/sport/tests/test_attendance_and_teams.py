@@ -11,7 +11,7 @@ from apps.sport import services
 from apps.sport.models import Attendance, TeamAssignment
 from apps.sport.tests.factories import SessionFactory
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("evening_clock")]
 
 
 def _at(session, hour, minute):

@@ -81,12 +81,7 @@ class SportClubContext:
 
 def build_sport_club_context(*, timezone_name: str = "Africa/Kinshasa") -> SportClubContext:
     club = ClubSettingsFactory(timezone=timezone_name).club
-    today = timezone.now().date()
-    season = SeasonFactory(
-        club=club,
-        start_date=today.replace(month=1, day=1),
-        end_date=today.replace(month=12, day=31),
-    )
+    season = SeasonFactory(club=club)
     president = make_member(club, roles=[MembershipRole.Role.PRESIDENT])
     coach = make_member(club, roles=[MembershipRole.Role.COACH])
     captain = make_member(club, roles=[MembershipRole.Role.CAPTAIN])
@@ -108,6 +103,18 @@ def build_sport_club_context(*, timezone_name: str = "Africa/Kinshasa") -> Sport
         debtor=debtor,
         pending_member=make_member(club, status=Membership.Status.PENDING, sponsor=player),
     )
+
+
+@pytest.fixture
+def evening_clock(monkeypatch):
+    """Horloge placée le soir du jour courant (20:00 UTC, puis elle avance
+    normalement) : les heures d'arrivée fixes des tests (jusqu'à 15:10) ne
+    sont jamais « dans le futur », quelle que soit l'heure réelle."""
+
+    real_now = timezone.now
+    start = real_now()
+    offset = start.replace(hour=20, minute=0, second=0, microsecond=0) - start
+    monkeypatch.setattr(timezone, "now", lambda: real_now() + offset)
 
 
 @pytest.fixture

@@ -26,6 +26,19 @@ production, jamais dans les migrations) :
   un seul compte synthetique est cree (voir ci-dessous), explicitement
   nomme comme tel.
 
+Dates : aucune n'est figee. L'historique est place sur le « mois de
+reference » (dernier mois complet avant le jour du fuseau du club, avec le
+mois precedent pour les premiers dus) ; seances le mercredi, matchs et AG le
+dimanche. Une relance reprend le mois de reference des donnees deja
+presentes, pour ne rien dupliquer. La seance d'evaluation est datee du jour
+et rattachee a la saison qui couvre ce jour.
+
+Saisons : une saison absente est creee sur l'annee civile, jamais en
+chevauchement d'une saison existante. Sur un club ayant au moins un compte
+reel, la commande ne change jamais la saison courante et ne ferme aucune
+saison : elle est refusee avant toute ecriture si la saison courante n'est
+pas la seule et ne couvre pas le jour.
+
 Plus de code PIN (decision client du 11/10/2026, CLAUDE.md regle 7) : les
 actions sensibles se confirment par une modale cote interface et l'auteur
 est ecrit au journal. Pour les actions du Tresorier adjoint (encaissement,
@@ -75,6 +88,20 @@ TZ = datetime.timezone.utc
 # precedente de cette commande aurait laisses deverrouilles).
 SEED_UNLOCK_REASON_PREFIX = "Peuplement de la démo"
 
+# Marqueurs des donnees de demonstration (idempotence et reprise du mois de
+# reference d'une execution precedente).
+FIRST_OPPONENT_NAME = "Adversaire amical 1"
+TRANSPORT_REASON_PREFIX = "Transport pour le match du "
+TRANSPORT_BENEFICIARY = "Transporteur du club"
+ANNOUNCEMENT_TITLE_PREFIX = "Reprise des cotisations "
+
+WEDNESDAY, SUNDAY = 2, 6
+
+FRENCH_MONTHS = (
+    "janvier", "février", "mars", "avril", "mai", "juin",
+    "juillet", "août", "septembre", "octobre", "novembre", "décembre",
+)
+
 # Domaines reserves/fictifs (RFC 2606, RFC 6761) : seuls les comptes portant
 # un de ces domaines sont consideres comme des comptes de simulation (jamais
 # les comptes reels du club pilote).
@@ -112,8 +139,23 @@ def non_simulation_account_emails(club) -> list[str]:
     return sorted({e for e in emails if not is_simulation_email(e)})
 
 
-def _dt(y, m, d, hh=8, mm=0):
-    return datetime.datetime(y, m, d, hh, mm, tzinfo=TZ)
+def _dt(day: datetime.date, hh=8, mm=0):
+    return datetime.datetime(day.year, day.month, day.day, hh, mm, tzinfo=TZ)
+
+
+def _nth_weekday(month_start: datetime.date, weekday: int, n: int) -> datetime.date:
+    """n-ieme jour ``weekday`` (lundi = 0) du mois ; n <= 4 existe toujours."""
+
+    offset = (weekday - month_start.weekday()) % 7
+    return month_start + datetime.timedelta(days=offset + 7 * (n - 1))
+
+
+def _previous_month(day: datetime.date) -> datetime.date:
+    return (day.replace(day=1) - datetime.timedelta(days=1)).replace(day=1)
+
+
+def _fr(day: datetime.date) -> str:
+    return day.strftime("%d/%m/%Y")
 
 
 class Command(BaseCommand):
@@ -204,8 +246,128 @@ class Command(BaseCommand):
             return superuser
 
     # ------------------------------------------------------------------
+    def _resolve_history_month(self, club) -> datetime.date:
+        """Premier jour du mois de reference : celui des donnees de
+        demonstration deja presentes (relance), sinon le dernier mois complet
+        avant le jour du fuseau du club."""
+
+        match = (
+            Match.all_objects.filter(club=club, opponent_name=FIRST_OPPONENT_NAME)
+            .select_related("event")
+            .order_by("event__event_date")
+            .first()
+        )
+        if match is not None:
+            return match.event.event_date.replace(day=1)
+        expense = (
+            Expense.all_objects.filter(
+                club=club, beneficiary_name=TRANSPORT_BENEFICIARY, reason__startswith=TRANSPORT_REASON_PREFIX
+            )
+            .order_by("expense_date")
+            .first()
+        )
+        if expense is not None:
+            return expense.expense_date.replace(day=1)
+        return _previous_month(sport_services.get_club_today(club))
+
+    def _init_calendar(self, club) -> None:
+        self.month = self._resolve_history_month(club)
+        self.previous_month = _previous_month(self.month)
+        self.month_end = (self.month + datetime.timedelta(days=31)).replace(day=1) - datetime.timedelta(days=1)
+        self.periods = [d.strftime("%Y-%m") for d in (self.previous_month, self.month)]
+        self.month_name = FRENCH_MONTHS[self.month.month - 1]
+        self.periods_label = f"{FRENCH_MONTHS[self.previous_month.month - 1]} + {self.month_name}"
+        self.session_dates = [_nth_weekday(self.month, WEDNESDAY, n) for n in (2, 3, 4)]
+        self.match_dates = [_nth_weekday(self.month, SUNDAY, n) for n in (2, 3, 4)]
+        self.assembly_date = _nth_weekday(self.month, SUNDAY, 3)
+        self.transport_reason = f"{TRANSPORT_REASON_PREFIX}{_fr(self.match_dates[2])}"
+
+    def _day(self, number: int) -> datetime.date:
+        """Jour ``number`` (<= 28) du mois de reference."""
+
+        return self.month.replace(day=number)
+
+    def _find_season_covering(self, day: datetime.date) -> Season | None:
+        covering = Season.all_objects.filter(club=self.club, start_date__lte=day, end_date__gte=day)
+        return covering.order_by("-is_current", "-start_date").first()
+
+    def _check_civil_year_free(self, year: int) -> None:
+        """Refuse de creer la saison « annee civile » si elle chevaucherait
+        une saison existante du club."""
+
+        conflicts = Season.all_objects.filter(
+            club=self.club, start_date__lte=datetime.date(year, 12, 31), end_date__gte=datetime.date(year, 1, 1)
+        ).order_by("start_date", "pk")
+        if not conflicts:
+            return
+        listed = ", ".join(f"« {s.label} » (du {_fr(s.start_date)} au {_fr(s.end_date)})" for s in conflicts)
+        raise CommandError(
+            f"Impossible de créer la saison {year} (du 01/01/{year} au 31/12/{year}) pour le club "
+            f"« {self.club.slug} » : elle chevaucherait {listed}. Ajustez les saisons du club avant de relancer "
+            "la commande."
+        )
+
+    def _check_seasons(self) -> None:
+        """Verification des saisons AVANT toute ecriture (lecture seule)."""
+
+        self.today = sport_services.get_club_today(self.club)
+        if non_simulation_account_emails(self.club):
+            season = self._find_season_covering(self.today)
+            if (
+                season is None
+                or not season.is_current
+                or Season.all_objects.filter(club=self.club, is_current=True).exclude(pk=season.pk).exists()
+            ):
+                raise CommandError(
+                    f"Commande refusée : le club « {self.club.slug} » a des comptes réels et sa saison courante "
+                    f"n'est pas la seule saison courante couvrant le {_fr(self.today)}. La simulation ne change "
+                    "jamais la saison courante et ne ferme aucune saison d'un tel club. Aucune donnée n'a été "
+                    "modifiée."
+                )
+        planned_years: set[int] = set()
+        for day in (self.match_dates[-1], self.today):
+            if day.year not in planned_years and self._find_season_covering(day) is None:
+                self._check_civil_year_free(day.year)
+                planned_years.add(day.year)
+
+    def _season_covering(self, day: datetime.date) -> tuple[Season, bool]:
+        """Saison du club couvrant ``day``, creee (annee civile) si absente.
+        Une saison homonyme qui ne couvre pas le jour n'est jamais reprise."""
+
+        existing = self._find_season_covering(day)
+        if existing is not None:
+            return existing, False
+        self._check_civil_year_free(day.year)
+        season = Season.all_objects.create(
+            club=self.club, label=str(day.year), start_date=datetime.date(day.year, 1, 1),
+            end_date=datetime.date(day.year, 12, 31), is_current=False, created_by=self.president,
+        )
+        return season, True
+
+    def _make_current_season(self, season: Season) -> None:
+        """Une seule saison courante par club : celle qui couvre le jour."""
+
+        others = Season.all_objects.filter(club=self.club, is_current=True).exclude(pk=season.pk)
+        for other in others:
+            other.is_current = False
+            other.save(update_fields=["is_current"])
+            log_action(
+                actor=self._resolve_command_actor(), club=self.club, action_type="sport.season_closed", obj=other,
+                before={"is_current": True}, after={"is_current": False, "context": "seed_simulation"},
+            )
+        if not season.is_current:
+            season.is_current = True
+            season.save(update_fields=["is_current"])
+            log_action(
+                actor=self._resolve_command_actor(), club=self.club, action_type="sport.season_made_current", obj=season,
+                before={"is_current": False}, after={"is_current": True, "context": "seed_simulation"},
+            )
+
+    # ------------------------------------------------------------------
     def _run(self, club) -> None:
         self.club = club
+        self._init_calendar(club)
+        self._check_seasons()
         self.president_membership = Membership.all_objects.get(club=club, roles__role=MembershipRole.Role.PRESIDENT, roles__revoked_at__isnull=True)
         self.president = self.president_membership.user
         self.treasurer_membership = Membership.all_objects.get(
@@ -227,6 +389,8 @@ class Command(BaseCommand):
         )
         self.players = real_players
         self.stdout.write(f"{len(self.players)} joueurs actifs disponibles (hors Président, hors placeholders).")
+
+        self.stdout.write(f"Mois de référence de l'historique : {self.month_name} {self.month.year}.")
 
         self._section("0. Saison + rôles (Médecin, Capitaine, compte démo Trésorier adjoint)", self._seed_roles_and_season)
         self._section("1. Trésorerie (dus récents, paiements, Caisse Terrain Express, dépenses, assistance sociale)", self._seed_treasury)
@@ -286,12 +450,17 @@ class Command(BaseCommand):
     def _seed_roles_and_season(self) -> None:
         club = self.club
 
-        self.season, created = Season.all_objects.get_or_create(
-            club=club, label="2026",
-            defaults=dict(start_date=datetime.date(2026, 1, 1), end_date=datetime.date(2026, 12, 31),
-                          is_current=True, created_by=self.president),
-        )
-        self.stdout.write(f"  Saison 2026 : {'créée' if created else 'déjà présente'} (id={self.season.pk}).")
+        # Saison de l'historique et saison du jour (distinctes seulement quand
+        # le mois de référence appartient à l'année précédente).
+        self.season, created = self._season_covering(self.match_dates[-1])
+        self.stdout.write(f"  Saison {self.season.label} : {'créée' if created else 'déjà présente'} (id={self.season.pk}).")
+        self.current_season, created = self._season_covering(self.today)
+        if self.current_season.pk != self.season.pk:
+            self.stdout.write(
+                f"  Saison du jour {self.current_season.label} : {'créée' if created else 'déjà présente'} "
+                f"(id={self.current_season.pk})."
+            )
+        self._make_current_season(self.current_season)
 
         # Compte de démonstration synthétique, explicitement nommé comme tel
         # (pas une vraie personne), pour porter le rôle Trésorier adjoint et
@@ -302,13 +471,13 @@ class Command(BaseCommand):
         if existing_demo is None:
             result = clubs_services.create_or_update_player(
                 club=club, email=demo_email, first_name="Compte Démo (Simulation)", last_name="Trésorier adjoint",
-                added_by=self.president, status=Membership.Status.ACTIVE, joined_on=datetime.date(2026, 9, 1),
-                now=_dt(2026, 9, 1),
+                added_by=self.president, status=Membership.Status.ACTIVE, joined_on=self._day(1),
+                now=_dt(self._day(1)),
             )
             self.demo_assistant_membership = result.membership
             role = clubs_services.appoint_president_nominated_role(
                 president_user=self.president, target_membership=self.demo_assistant_membership,
-                role=MembershipRole.Role.ASSISTANT_TREASURER, now=_dt(2026, 9, 1),
+                role=MembershipRole.Role.ASSISTANT_TREASURER, now=_dt(self._day(1)),
             )
             self.stdout.write(f"  Compte démo créé : {demo_email}, rôle Trésorier adjoint (role id={role.pk}).")
         else:
@@ -323,7 +492,7 @@ class Command(BaseCommand):
             doctor_candidate = self.players[0]
             role = clubs_services.appoint_president_nominated_role(
                 president_user=self.president, target_membership=doctor_candidate,
-                role=MembershipRole.Role.DOCTOR, is_qualified_professional=False, now=_dt(2026, 9, 1),
+                role=MembershipRole.Role.DOCTOR, is_qualified_professional=False, now=_dt(self._day(1)),
             )
             self.doctor_membership = doctor_candidate
             self.stdout.write(f"  Médecin / référent santé nommé : {doctor_candidate.user.email} (role id={role.pk}).")
@@ -334,7 +503,7 @@ class Command(BaseCommand):
         existing_captain = MembershipRole.all_objects.filter(club=club, role=MembershipRole.Role.CAPTAIN, revoked_at__isnull=True).first()
         if existing_captain is None and len(self.players) >= 2:
             captain_candidate = self.players[1]
-            role = clubs_services.appoint_captain(coach_user=self.coach, target_membership=captain_candidate, now=_dt(2026, 9, 1))
+            role = clubs_services.appoint_captain(coach_user=self.coach, target_membership=captain_candidate, now=_dt(self._day(1)))
             self.captain_membership = captain_candidate
             self.stdout.write(f"  Capitaine choisi par le Coach : {captain_candidate.user.email} (role id={role.pk}).")
         else:
@@ -347,15 +516,18 @@ class Command(BaseCommand):
 
         # Montants dus récents : la vraie commande cron du Lot 2, pas une
         # logique réinventée ici (CDC 4.4.2, tâche 2.3).
-        call_command("generate_monthly_dues", "--club", str(club.pk), "--period", "2026-08", "--period", "2026-09")
-        self.stdout.write("  Montants dus d'août et septembre 2026 générés (generate_monthly_dues).")
+        dues_args = ["generate_monthly_dues", "--club", str(club.pk)]
+        for period in self.periods:
+            dues_args += ["--period", period]
+        call_command(*dues_args)
+        self.stdout.write(f"  Montants dus ({self.periods_label} {self.month.year}) générés (generate_monthly_dues).")
 
         types = list(ContributionType.all_objects.filter(club=club, nature=ContributionType.Nature.MANDATORY, status=ContributionType.Status.ACTIVE))
         self.mandatory_type = types[0] if types else None
 
         # Un seul joueur reste volontairement en dette (démonstration du
         # blocage, CLAUDE.md règle n°5) : tous les autres joueurs rattachés
-        # à un type obligatoire sont réglés (août + septembre, en une seule
+        # à un type obligatoire sont réglés (les deux mois, en une seule
         # fois, répartition déléguée à allocate_payment comme n'importe quel
         # paiement normal) pour ne pas bloquer à tort les compositions/plans
         # du reste de l'effectif.
@@ -374,29 +546,29 @@ class Command(BaseCommand):
                     continue
                 if membership.pk in self.paid_membership_ids:
                     continue
-                if treasury_services.get_balance(membership, at_date=datetime.date(2026, 9, 30)) >= 0:
+                if treasury_services.get_balance(membership, at_date=self.month_end) >= 0:
                     # Déjà réglé (relance de cette commande après une exécution
                     # partielle précédente) : rien à repayer.
                     self.paid_membership_ids.add(membership.pk)
                     continue
                 if not demo_cash_session_done:
-                    session, _ = treasury_services.open_cash_session(club=club, user=self.demo_assistant, now=_dt(2026, 9, 14, 15, 0))
+                    session, _ = treasury_services.open_cash_session(club=club, user=self.demo_assistant, now=_dt(self._day(14), 15, 0))
                     treasury_services.record_payment(
                         membership=membership, contribution_type=ctype, amount=str(ctype.amount * 2), method="cash",
-                        paid_on=datetime.date(2026, 9, 14), recorded_by=self.demo_assistant,
-                        reference="", now=_dt(2026, 9, 14, 15, 5),
+                        paid_on=self._day(14), recorded_by=self.demo_assistant,
+                        reference="", now=_dt(self._day(14), 15, 5),
                     )
                     self.stdout.write(f"  Encaissement via Caisse Terrain Express (session id={session.pk}) pour {membership.user.email}.")
                     demo_cash_session_done = True
                 else:
                     treasury_services.record_payment(
                         membership=membership, contribution_type=ctype, amount=str(ctype.amount * 2), method="cash",
-                        paid_on=datetime.date(2026, 9, 12), recorded_by=self.demo_assistant,
-                        reference="", now=_dt(2026, 9, 12),
+                        paid_on=self._day(12), recorded_by=self.demo_assistant,
+                        reference="", now=_dt(self._day(12)),
                     )
                 self.paid_membership_ids.add(membership.pk)
         self.stdout.write(
-            f"  {len(self.paid_membership_ids)} joueur(s) réglés (août + septembre, compte démo Trésorier adjoint) ; "
+            f"  {len(self.paid_membership_ids)} joueur(s) réglés ({self.periods_label}, compte démo Trésorier adjoint) ; "
             f"{self.debtor_membership.user.email if self.debtor_membership else 'aucun'} normalement laissé en dette."
         )
 
@@ -420,18 +592,24 @@ class Command(BaseCommand):
                 debt_type = treasury_services.create_contribution_type(
                     club=club, created_by=self.treasurer, name="Cotisation exceptionnelle (tournoi régional)",
                     nature=ContributionType.Nature.MANDATORY, periodicity=ContributionType.Periodicity.MONTHLY,
-                    amount="15", scope=ContributionType.Scope.ATTACHED, due_day=10, now=_dt(2026, 8, 1),
+                    amount="15", scope=ContributionType.Scope.ATTACHED, due_day=10, now=_dt(self.previous_month),
                 )
             if not treasury_services.ContributionAssignment.all_objects.filter(membership=self.debtor_membership, contribution_type=debt_type).exists():
                 treasury_services.create_contribution_assignment(
-                    membership=self.debtor_membership, contribution_type=debt_type, starts_on=datetime.date(2026, 8, 1),
-                    created_by=self.treasurer, now=_dt(2026, 8, 1),
+                    membership=self.debtor_membership, contribution_type=debt_type, starts_on=self.previous_month,
+                    created_by=self.treasurer, now=_dt(self.previous_month),
                 )
-            call_command("generate_monthly_dues", "--club", str(club.pk), "--period", "2026-08", "--period", "2026-09")
-            balance = treasury_services.get_balance(self.debtor_membership, at_date=datetime.date(2026, 9, 30))
+            call_command(*dues_args)
+            balance = treasury_services.get_balance(self.debtor_membership, at_date=self.month_end)
+            if self.debtor_membership.joined_on > self.month_end:
+                self.stdout.write(
+                    f"  ATTENTION : {self.debtor_membership.user.email} est arrivé le "
+                    f"{_fr(self.debtor_membership.joined_on)}, après le mois de référence : aucun montant n'est dû "
+                    "avant l'arrivée, la dette peut ne pas être démontrée."
+                )
             self.stdout.write(
                 f"  Dette garantie pour {self.debtor_membership.user.email} via « Cotisation exceptionnelle (tournoi "
-                f"régional) », jamais payée (solde total au 30/09/2026 : {balance})."
+                f"régional) », jamais payée (solde total au {_fr(self.month_end)} : {balance})."
             )
 
         # Dépenses : une justifiée dès la saisie, une en attente de justificatif.
@@ -439,40 +617,40 @@ class Command(BaseCommand):
         # un simple .txt est refusé : on réutilise le logo réel du club.
         category, _ = ExpenseCategory.all_objects.get_or_create(
             club=club, name="Déplacements",
-            defaults=dict(receipt_required=True, created_by=self.treasurer, created_at=_dt(2026, 9, 1)),
+            defaults=dict(receipt_required=True, created_by=self.treasurer, created_at=_dt(self._day(1))),
         )
-        if Expense.all_objects.filter(club=club, reason="Transport pour le match du 27/09/2026").exists():
+        if Expense.all_objects.filter(club=club, reason=self.transport_reason).exists():
             self.stdout.write("  Dépenses de démonstration déjà présentes : rien à refaire.")
         else:
             treasury_services.create_expense(
-                club=club, created_by=self.treasurer, category=category, amount="45", beneficiary_name="Transporteur du club",
-                reason="Transport pour le match du 27/09/2026", expense_date=datetime.date(2026, 9, 26), attachment=self._jpeg_file("justificatif_deplacement.jpg"),
-                now=_dt(2026, 9, 26),
+                club=club, created_by=self.treasurer, category=category, amount="45", beneficiary_name=TRANSPORT_BENEFICIARY,
+                reason=self.transport_reason, expense_date=self.match_dates[2] - datetime.timedelta(days=1), attachment=self._jpeg_file("justificatif_deplacement.jpg"),
+                now=_dt(self.match_dates[2] - datetime.timedelta(days=1)),
             )
             treasury_services.create_expense(
                 club=club, created_by=self.treasurer, category=category, amount="20", beneficiary_name="Kiosque à eau",
-                reason="Eau pour l'entraînement", expense_date=datetime.date(2026, 9, 23), now=_dt(2026, 9, 23),
+                reason="Eau pour l'entraînement", expense_date=self.session_dates[2], now=_dt(self.session_dates[2]),
             )
             self.stdout.write("  2 dépenses créées (une justifiée à la saisie, une en attente de justificatif).")
 
         # Libération par le Président (plus de PIN : confirmation en modale
         # côté interface, auteur écrit au journal). Idempotent : seule une
         # dépense encore « En attente » est libérée.
-        transport = Expense.all_objects.filter(club=club, reason="Transport pour le match du 27/09/2026").first()
+        transport = Expense.all_objects.filter(club=club, reason=self.transport_reason).first()
         if transport is not None and transport.status == Expense.Status.PENDING:
             try:
-                treasury_services.release_expense(expense=transport, released_by=self.president, now=_dt(2026, 9, 27))
-                self.stdout.write("  Dépense « Transport pour le match du 27/09/2026 » libérée par le Président.")
+                treasury_services.release_expense(expense=transport, released_by=self.president, now=_dt(self.match_dates[2]))
+                self.stdout.write(f"  Dépense « {self.transport_reason} » libérée par le Président.")
             except treasury_services.TreasuryError as exc:
                 self.stdout.write(f"  (libération de la dépense non effectuée : {exc})")
 
         # Assistance sociale.
         assistance_category, _ = ExpenseCategory.all_objects.get_or_create(
-            club=club, name="Assistance sociale", defaults=dict(receipt_required=True, good_standing_only=True, created_by=self.president, created_at=_dt(2026, 9, 1)),
+            club=club, name="Assistance sociale", defaults=dict(receipt_required=True, good_standing_only=True, created_by=self.president, created_at=_dt(self._day(1))),
         )
         scale, _ = treasury_services.SocialAssistanceScale.all_objects.get_or_create(
             club=club, event_type=treasury_services.SocialAssistanceEvent.BIRTH,
-            defaults=dict(amount=Decimal("50"), processing_days=14, expense_category=assistance_category, created_by=self.president, created_at=_dt(2026, 9, 1)),
+            defaults=dict(amount=Decimal("50"), processing_days=14, expense_category=assistance_category, created_by=self.president, created_at=_dt(self._day(1))),
         )
         if len(self.players) >= 3:
             requester = self.players[2]
@@ -485,9 +663,35 @@ class Command(BaseCommand):
                     return
                 treasury_services.submit_social_assistance_request(
                     membership=requester, submitted_by=requester.user, event_type=treasury_services.SocialAssistanceEvent.BIRTH,
-                    event_date=datetime.date(2026, 9, 10), description="Naissance de mon enfant", attachment=piece, now=_dt(2026, 9, 11),
+                    event_date=self._day(10), description="Naissance de mon enfant", attachment=piece, now=_dt(self._day(11)),
                 )
                 self.stdout.write(f"  Demande d'assistance sociale (naissance) envoyée par {requester.user.email}.")
+
+    def _local(self, day: datetime.date, hh: int, mm: int) -> datetime.datetime:
+        """Heure ``hh:mm`` du ``day`` dans le fuseau du club : le service de
+        pointage compare l'arrivée à l'heure limite dans ce fuseau."""
+
+        return sport_services._combine_local(day, datetime.time(hh, mm), sport_services._club_settings(self.club))
+
+    def _seed_session_attendance(self, session, present, *, rotation: int) -> None:
+        """Pointage d'une séance passée : sur 8 joueurs, 5 présents, 1 en
+        retard, 1 absent excusé et 1 absent (aucun pointage). Le décalage
+        ``rotation`` évite que ce soient les mêmes à chaque séance."""
+
+        day = session.event.event_date
+        on_time = 0
+        for i, membership in enumerate(present):
+            slot = (i + rotation) % 8
+            if slot == 7:
+                continue
+            if slot == 6:
+                sport_services.mark_excused_absence(event=session.event, membership=membership, reason="Voyage", marked_by=self.coach)
+                continue
+            arrived = self._local(day, 15, 25) if slot == 5 else self._local(day, 14, 55 + i % 5)
+            sport_services.mark_arrival(session=session, membership=membership, arrived_at=arrived, marked_by=self.coach)
+            if slot != 5:
+                sport_services.assign_team(session=session, membership=membership, team=("A" if on_time % 2 == 0 else "B"), assigned_by=self.coach)
+                on_time += 1
 
     # ------------------------------------------------------------------
     def _seed_sport(self) -> None:
@@ -562,33 +766,28 @@ class Command(BaseCommand):
         present = eligible_players[:16] if len(eligible_players) >= 16 else eligible_players
 
         self.sessions = []
-        for idx, day in enumerate([9, 16, 23]):
-            date_ = datetime.date(2026, 9, day)
+        for rotation, date_ in enumerate(self.session_dates):
             session = sport_services.create_session(
                 club=club, season=self.season, event_date=date_, gathering_time=datetime.time(15, 0),
                 late_arrival_cutoff=datetime.time(15, 15), created_by=self.coach, location="Terrain principal",
             )
             sport_services.unlock_event(session.event, superuser=superuser, reason=f"{SEED_UNLOCK_REASON_PREFIX} (séance historique).")
-            for i, membership in enumerate(present):
-                arrived = _dt(2026, 9, day, 15, 5) if i % 5 != 0 else _dt(2026, 9, day, 15, 20)
-                sport_services.mark_arrival(session=session, membership=membership, arrived_at=arrived, marked_by=self.coach)
-                if i % 5 != 0:
-                    sport_services.assign_team(session=session, membership=membership, team=("A" if i % 2 == 0 else "B"), assigned_by=self.coach)
+            self._seed_session_attendance(session, present, rotation=rotation)
             # Séance passée : re-verrouillée dès le pointage terminé (CDC 4.7,
             # verrouillage à minuit) -- jamais laissée déverrouillée.
             self._relock_event(session.event, actor=superuser)
             self.sessions.append(session)
-        self.stdout.write(f"  {len(self.sessions)} séances créées avec pointage et répartition A/B (dont retards).")
+        self.stdout.write(f"  {len(self.sessions)} séances créées avec pointage (présents, retards, absents, excusés) et répartition A/B.")
 
         # Matchs, compositions, score, buts, cartons (5e jaune -> suspension).
         self.matches = []
         yellow_target = present[3] if len(present) > 3 else None
         red_target = present[4] if len(present) > 4 else None
-        for idx, day in enumerate([13, 20, 27]):
+        for idx, date_ in enumerate(self.match_dates):
             match = sport_services.create_match(
-                club=club, season=self.season, event_date=datetime.date(2026, 9, day), kickoff_time=datetime.time(16, 0),
+                club=club, season=self.season, event_date=date_, kickoff_time=datetime.time(16, 0),
                 match_type=Match.MatchType.FRIENDLY, venue=Match.Venue.HOME, created_by=self.coach,
-                opponent_name=f"Adversaire amical {idx + 1}",
+                opponent_name=FIRST_OPPONENT_NAME if idx == 0 else f"Adversaire amical {idx + 1}",
             )
             sport_services.unlock_event(match.event, superuser=superuser, reason=f"{SEED_UNLOCK_REASON_PREFIX} (match historique).")
             # Éligibilité réévaluée à CHAQUE match (pas une seule fois avant
@@ -659,17 +858,27 @@ class Command(BaseCommand):
         de ``_seed_sport`` (séances déjà présentes ou nouvellement créées)."""
 
         club = self.club
-        today = timezone.localdate()
+        today = sport_services.get_club_today(club)
         eval_session = Session.all_objects.filter(club=club, event__event_date=today).first()
         if eval_session is None and len(present) >= 3:
             eval_session = sport_services.create_session(
-                club=club, season=self.season, event_date=today, gathering_time=datetime.time(15, 0),
+                club=club, season=self.current_season, event_date=today, gathering_time=datetime.time(15, 0),
                 late_arrival_cutoff=datetime.time(15, 15), created_by=self.coach, location="Terrain principal",
             )
         if eval_session is not None and len(present) >= 3:
-            now_eval = timezone.now()
+            # Arrivées à l'heure de la séance, jamais dans le futur ; le
+            # retard n'est pointé que si son heure est déjà passée.
+            now = timezone.now()
+            on_time = min(now, self._local(today, 14, 55))
+            late = self._local(today, 15, 25)
+            for i, membership in enumerate(present[:12]):
+                if i == 10:
+                    sport_services.mark_excused_absence(event=eval_session.event, membership=membership, reason="Voyage", marked_by=self.coach)
+                elif i != 9:
+                    sport_services.mark_arrival(session=eval_session, membership=membership, arrived_at=on_time, marked_by=self.coach)
+                elif late <= now:
+                    sport_services.mark_arrival(session=eval_session, membership=membership, arrived_at=late, marked_by=self.coach)
             for membership in present[:3]:
-                sport_services.mark_arrival(session=eval_session, membership=membership, arrived_at=now_eval, marked_by=self.coach)
                 if not sport_services.get_average_evaluation(eval_session.event, membership):
                     sport_services.submit_evaluation(
                         event=eval_session.event, membership=membership, evaluator=self.coach, overall_score=Decimal("7.5"),
@@ -712,12 +921,12 @@ class Command(BaseCommand):
         # tout, et jamais un joueur déjà composé ailleurs (sinon une relance
         # de la commande le ferait échouer, déjà devenu inapte/suspendu).
         consenting = self.players[20] if len(self.players) > 20 else self.players[0]
-        medical_services.give_processing_consent(membership=consenting, actor=consenting.user, now=_dt(2026, 9, 2))
-        medical_services.grant_president_access(membership=consenting, actor=consenting.user, now=_dt(2026, 9, 2, 8, 5))
+        medical_services.give_processing_consent(membership=consenting, actor=consenting.user, now=_dt(self._day(2)))
+        medical_services.grant_president_access(membership=consenting, actor=consenting.user, now=_dt(self._day(2), 8, 5))
         self.stdout.write(f"  Consentement au traitement + accès Président accordés par {consenting.user.email}.")
 
         injured = self.players[21] if len(self.players) > 21 else self.players[3]
-        medical_services.give_processing_consent(membership=injured, actor=injured.user, now=_dt(2026, 9, 13))
+        medical_services.give_processing_consent(membership=injured, actor=injured.user, now=_dt(self.match_dates[0]))
         matches_list = getattr(self, "matches", None)
         match = matches_list[0] if matches_list else None
         from apps.medical.models import Injury
@@ -728,18 +937,18 @@ class Command(BaseCommand):
             self.stdout.write(f"  Blessure déjà déclarée pour {injured.user.email} (injury id={injury.pk}) : rien à refaire.")
         else:
             injury = medical_services.report_injury(
-                membership=injured, actor=self.coach, circumstances="Entorse à la cheville lors du match du 13/09/2026.",
-                event=match.event if match else None, occurred_minute=55, now=_dt(2026, 9, 13, 18, 0),
+                membership=injured, actor=self.coach, circumstances=f"Entorse à la cheville lors du match du {_fr(self.match_dates[0])}.",
+                event=match.event if match else None, occurred_minute=55, now=_dt(self.match_dates[0], 18, 0),
             )
             medical_services.add_injury_followup(
-                injury=injury, actor=doctor_user, entry_date=datetime.date(2026, 9, 20),
-                note="Reprise progressive de la course, douleur en nette diminution.", now=_dt(2026, 9, 20, 9, 0),
+                injury=injury, actor=doctor_user, entry_date=self.match_dates[1],
+                note="Reprise progressive de la course, douleur en nette diminution.", now=_dt(self.match_dates[1], 9, 0),
             )
             self.stdout.write(f"  Blessure déclarée et suivie (en cours) pour {injured.user.email} (injury id={injury.pk}).")
 
         if len(self.players) > 22:
             unfit = self.players[22]
-            medical_services.update_fitness(membership=unfit, actor=doctor_user, status=HealthRecord.FitnessStatus.UNFIT, now=_dt(2026, 9, 25))
+            medical_services.update_fitness(membership=unfit, actor=doctor_user, status=HealthRecord.FitnessStatus.UNFIT, now=_dt(self._day(25)))
             self.unfit_membership = unfit
             self.stdout.write(f"  Joueur rendu inapte (visible) : {unfit.user.email}.")
         else:
@@ -760,22 +969,22 @@ class Command(BaseCommand):
         kit, kit_new = _article("Trousse de premiers secours", Article.Category.MISC)
 
         if jerseys_new:
-            logistics_services.record_movement(club=club, actor=self.coach, movement_type="in_purchase", article=jerseys, quantity=20, movement_date=datetime.date(2026, 9, 1), reason="Achat de début de saison")
+            logistics_services.record_movement(club=club, actor=self.coach, movement_type="in_purchase", article=jerseys, quantity=20, movement_date=self._day(1), reason="Achat de début de saison")
         if balls_new:
-            logistics_services.record_movement(club=club, actor=self.coach, movement_type="in_purchase", article=balls, quantity=10, movement_date=datetime.date(2026, 9, 1), reason="Achat de début de saison")
-            logistics_services.record_movement(club=club, actor=self.coach, movement_type="out_wear", article=balls, quantity=2, movement_date=datetime.date(2026, 9, 20), reason="Ballons usés lors des entraînements")
+            logistics_services.record_movement(club=club, actor=self.coach, movement_type="in_purchase", article=balls, quantity=10, movement_date=self._day(1), reason="Achat de début de saison")
+            logistics_services.record_movement(club=club, actor=self.coach, movement_type="out_wear", article=balls, quantity=2, movement_date=self._day(20), reason="Ballons usés lors des entraînements")
         if kit_new:
-            logistics_services.record_movement(club=club, actor=self.coach, movement_type="in_donation", article=kit, quantity=3, movement_date=datetime.date(2026, 9, 1), reason="Dotation")
+            logistics_services.record_movement(club=club, actor=self.coach, movement_type="in_donation", article=kit, quantity=3, movement_date=self._day(1), reason="Dotation")
         self.stdout.write("  3 articles (créés ou déjà présents), mouvements d'entrée/sortie enregistrés si nouveaux.")
 
         from apps.logistics.models import Inventory
 
-        quarter_label = logistics_services.get_current_quarter_label(club, now=_dt(2026, 9, 28))
+        quarter_label = logistics_services.get_current_quarter_label(club, now=_dt(self._day(28)))
         already_closed = Inventory.all_objects.filter(club=club, quarter_label=quarter_label, status=Inventory.Status.CLOSED).first()
         if already_closed is not None:
             self.stdout.write(f"  Inventaire du trimestre {quarter_label} déjà clôturé (id={already_closed.pk}) : rien à refaire.")
             return
-        inventory = logistics_services.get_open_inventory(club) or logistics_services.open_inventory(club=club, actor=self.president, now=_dt(2026, 9, 28))
+        inventory = logistics_services.get_open_inventory(club) or logistics_services.open_inventory(club=club, actor=self.president, now=_dt(self._day(28)))
         theoretical_jerseys = logistics_services.theoretical_quantity(jerseys)
         theoretical_balls = logistics_services.theoretical_quantity(balls)
         theoretical_kit = logistics_services.theoretical_quantity(kit)
@@ -798,9 +1007,9 @@ class Command(BaseCommand):
                 {"article": balls, "physical_quantity": theoretical_balls},
                 {"article": kit, "physical_quantity": theoretical_kit},
             ],
-            now=_dt(2026, 9, 28, 10, 0),
+            now=_dt(self._day(28), 10, 0),
         )
-        logistics_services.close_inventory(inventory=inventory, actor=self.president, now=_dt(2026, 9, 28, 10, 10))
+        logistics_services.close_inventory(inventory=inventory, actor=self.president, now=_dt(self._day(28), 10, 10))
         self.stdout.write(f"  Inventaire trimestriel ouvert, compté (sans écart -- voir note ci-dessus) et clôturé (id={inventory.pk}).")
 
     # ------------------------------------------------------------------
@@ -841,7 +1050,7 @@ class Command(BaseCommand):
             return
 
         with active_club(other_club):
-            mercato_services.set_market_availability(membership=target_membership, actor=target_membership.user, is_on_market=True, now=_dt(2026, 9, 15))
+            mercato_services.set_market_availability(membership=target_membership, actor=target_membership.user, is_on_market=True, now=_dt(self._day(15)))
 
         from apps.mercato.models import TransferOffer
 
@@ -852,12 +1061,12 @@ class Command(BaseCommand):
 
         offer = mercato_services.create_transfer_offer(
             initiated_by=self.president, target_club=self.club, target_membership=target_membership,
-            message=f"Nous aimerions vous accueillir à {self.club.name} pour la saison en cours.", now=_dt(2026, 9, 16),
+            message=f"Nous aimerions vous accueillir à {self.club.name} pour la saison en cours.", now=_dt(self._day(16)),
         )
-        thread = mercato_services.get_or_create_thread(club_a=self.club, club_b=other_club, subject="Transfert", transfer_offer=offer, now=_dt(2026, 9, 16))
-        mercato_services.send_message(thread=thread, actor=self.president, club=self.club, body="Bonjour, avez-vous des questions sur notre proposition ?", now=_dt(2026, 9, 16, 10, 0))
+        thread = mercato_services.get_or_create_thread(club_a=self.club, club_b=other_club, subject="Transfert", transfer_offer=offer, now=_dt(self._day(16)))
+        mercato_services.send_message(thread=thread, actor=self.president, club=self.club, body="Bonjour, avez-vous des questions sur notre proposition ?", now=_dt(self._day(16), 10, 0))
         try:
-            mercato_services.send_message(thread=thread, actor=target_membership.user, club=other_club, body="Bonjour, je vais réfléchir et vous répondre rapidement.", now=_dt(2026, 9, 17, 9, 0))
+            mercato_services.send_message(thread=thread, actor=target_membership.user, club=other_club, body="Bonjour, je vais réfléchir et vous répondre rapidement.", now=_dt(self._day(17), 9, 0))
         except Exception as exc:  # noqa: BLE001
             self.stdout.write(f"  (réponse du joueur non envoyée : {exc})")
         self.stdout.write(f"  Offre de transfert créée (id={offer.pk}) pour {target_membership.user.email} ({other_club.slug}), messagerie inter-clubs amorcée.")
@@ -867,35 +1076,35 @@ class Command(BaseCommand):
         club = self.club
         from apps.assemblies.models import Assembly
 
-        existing_assembly = Assembly.all_objects.filter(club=club, scheduled_date=datetime.date(2026, 9, 20)).first()
+        existing_assembly = Assembly.all_objects.filter(club=club, scheduled_date=self.assembly_date).first()
         if existing_assembly is not None:
             self.stdout.write(f"  AG déjà présente (id={existing_assembly.pk}) : rien à refaire.")
             return
 
         assembly = assemblies_services.convene_assembly(
             club=club, actor=self.president, assembly_type=assemblies_services.Assembly.AssemblyType.ORDINARY,
-            scheduled_date=datetime.date(2026, 9, 20), scheduled_time=datetime.time(10, 0), location="Terrain principal",
+            scheduled_date=self.assembly_date, scheduled_time=datetime.time(10, 0), location="Terrain principal",
             agenda_items=[{"title": "Bilan de la saison", "description": "Point sur les résultats sportifs et financiers."}],
-            now=_dt(2026, 9, 5),
+            now=_dt(self.assembly_date - datetime.timedelta(days=15)),
         )
         for membership in self.players[:max(1, int(len(self.players) * 0.6))]:
-            assemblies_services.mark_attendance(assembly=assembly, actor=self.president, membership=membership, now=_dt(2026, 9, 20, 10, 5))
+            assemblies_services.mark_attendance(assembly=assembly, actor=self.president, membership=membership, now=_dt(self.assembly_date, 10, 5))
         quorum = assemblies_services.get_quorum(assembly)
         agenda_item = assembly.agenda_items.first()
         assemblies_services.record_decision(
             assembly=assembly, agenda_item=agenda_item, actor=self.president, votes_for=len(self.players), votes_against=0,
-            votes_abstain=0, outcome="Adopté à l'unanimité : poursuite de la saison selon le plan présenté.", now=_dt(2026, 9, 20, 11, 0),
+            votes_abstain=0, outcome="Adopté à l'unanimité : poursuite de la saison selon le plan présenté.", now=_dt(self.assembly_date, 11, 0),
         )
         assemblies_services.draft_minutes(
             assembly=assembly, actor=self.president,
-            content="Assemblée générale ordinaire du 20/09/2026. Bilan présenté et approuvé à l'unanimité.",
-            now=_dt(2026, 9, 20, 11, 30),
+            content=f"Assemblée générale ordinaire du {_fr(self.assembly_date)}. Bilan présenté et approuvé à l'unanimité.",
+            now=_dt(self.assembly_date, 11, 30),
         )
         # Signature du PV par le Président (plus de PIN : confirmation en modale
         # côté interface, auteur écrit au journal). Idempotent : l'AG n'est
         # traitée qu'à sa création (retour anticipé plus haut si elle existe).
         try:
-            assemblies_services.sign_minutes(assembly=assembly, actor=self.president, now=_dt(2026, 9, 20, 12, 0))
+            assemblies_services.sign_minutes(assembly=assembly, actor=self.president, now=_dt(self.assembly_date, 12, 0))
             signature_note = "PV signé par le Président."
         except Exception as exc:  # noqa: BLE001 - on veut continuer les autres sections
             signature_note = f"signature du PV non effectuée ({exc})."
@@ -914,7 +1123,7 @@ class Command(BaseCommand):
             image = self._social_image_file("logo.jpeg")
             social_services.create_post(
                 club=club, actor=self.coach, body=image_body,
-                visibility=Post.Visibility.CLUB_ONLY, images=[image] if image is not None else [], now=_dt(2026, 9, 23, 20, 0),
+                visibility=Post.Visibility.CLUB_ONLY, images=[image] if image is not None else [], now=_dt(self.session_dates[2], 20, 0),
             )
             self.stdout.write(
                 "  Publication avec image créée (logo.jpeg)." if image is not None else "  Publication créée sans image (logo absent)."
@@ -922,15 +1131,16 @@ class Command(BaseCommand):
 
         public_body = "Merci à tous pour votre engagement ce mois-ci."
         if not Post.all_objects.filter(club=club, body=public_body).exists():
-            social_services.create_post(club=club, actor=self.president, body=public_body, visibility=Post.Visibility.PUBLIC, now=_dt(2026, 9, 25, 9, 0))
+            social_services.create_post(club=club, actor=self.president, body=public_body, visibility=Post.Visibility.PUBLIC, now=_dt(self._day(25), 9, 0))
 
         from apps.social.models import Announcement
 
-        if not Announcement.all_objects.filter(club=club, title="Reprise des cotisations 2026").exists():
+        announcement_title = f"{ANNOUNCEMENT_TITLE_PREFIX}{self.month.year}"
+        if not Announcement.all_objects.filter(club=club, title=announcement_title).exists():
             social_services.create_announcement(
-                club=club, actor=self.president, title="Reprise des cotisations 2026",
+                club=club, actor=self.president, title=announcement_title,
                 body="Merci de régulariser vos cotisations auprès du Trésorier ou de la Caisse Terrain Express.",
-                now=_dt(2026, 9, 24, 8, 0),
+                now=_dt(self._day(24), 8, 0),
             )
             self.stdout.write("  Communiqué officiel publié.")
         else:
@@ -941,7 +1151,7 @@ class Command(BaseCommand):
             self.stdout.write("  Messages de chat déjà présents : rien à refaire.")
         else:
             for i, membership in enumerate(self.players[:3]):
-                social_services.send_chat_message(channel=general, actor=membership.user, body=f"Message de démonstration {i + 1} dans le canal général.", now=_dt(2026, 9, 26, 18, i))
+                social_services.send_chat_message(channel=general, actor=membership.user, body=f"Message de démonstration {i + 1} dans le canal général.", now=_dt(self._day(26), 18, i))
             self.stdout.write("  Messages de chat envoyés dans le canal général.")
 
     # ------------------------------------------------------------------
@@ -959,14 +1169,14 @@ class Command(BaseCommand):
             candidates.append(("suspendu (5e carton jaune)", self.yellow_suspended_membership))
         if getattr(self, "unfit_membership", None) is not None:
             candidates.append(("inapte", self.unfit_membership))
-        # Un joueur en dette : rattaché au type mensuel mais sans paiement de
-        # septembre (donc dû échu impayé après generate_monthly_dues).
+        # Un joueur en dette : rattaché au type mensuel mais sans paiement du
+        # mois de référence (donc dû échu impayé après generate_monthly_dues).
         assigned_ids = getattr(self, "assigned_membership_ids", set())
         paid_ids = getattr(self, "paid_membership_ids", set())
         unpaid_ids = assigned_ids - paid_ids
         debtor = next((p for p in self.players if p.pk in unpaid_ids), None)
         if debtor is not None:
-            candidates.append(("en dette (septembre impayé)", debtor))
+            candidates.append((f"en dette ({self.month_name} impayé)", debtor))
         for label, membership in candidates:
             try:
                 sport_services.add_to_composition(match=match, membership=membership, role=MatchComposition.Role.SUBSTITUTE, position="forward", jersey_number=(membership.jersey_number or 77), added_by=self.coach)

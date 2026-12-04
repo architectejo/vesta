@@ -108,7 +108,7 @@ Footer.
 
 - Lecture : heure d'arrivée, statut, rang.
 - Coach, jour même :
-  - « Heure d'arrivée » (TimeField) — « L'heure doit être comprise dans la journée de la séance. » Le statut Présent / En retard est recalculé par l'API.
+  - « Heure d'arrivée » (TimeField) — « L'heure doit être comprise dans la journée de la séance. » ; « L'heure ne peut pas être dans le futur. » (tolérance de 2 minutes, 10.3 n° 194). Le statut Présent / En retard est recalculé par l'API.
   - Bouton secondaire « Marquer absent excusé » → sous-formulaire : « Motif » (SegmentedControl : Blessé / Voyage / Autre), « Précision (facultatif) ».
   - *Reporté après le Lot 5, voir `docs/backlog-post-mvp.md` (entrée 3) — non livrable au Lot 3* : menu « … » « Retirer le pointage » (ConfirmDialog « Retirer le pointage de {nom} ? Il repassera « non pointé » et quittera son équipe. » — « Retirer »).
 - Pied : « Annuler » / « Enregistrer ». Succès : « Pointage corrigé. »

@@ -16,22 +16,28 @@ e) logo facultatif : ``data/logo.jpeg`` absent -> pas d'echec.
 
 from __future__ import annotations
 
+import datetime
+from collections import Counter
 from io import StringIO
 
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.utils import timezone
 
 from apps.accounts.models import TermsAcceptance, User
 from apps.accounts.tests.factories import SuperuserFactory, TermsVersionFactory, UserFactory
+from apps.assemblies.models import Assembly
 from apps.audit.models import AuditLog
-from apps.clubs.models import Membership, MembershipRole
+from apps.clubs.models import Membership, MembershipRole, Season
 from apps.clubs.tests.factories import ClubFactory, ClubSettingsFactory, MembershipFactory, MembershipRoleFactory
 from apps.core.management.commands.seed_simulation import is_simulation_email
 from apps.core.reserved_accounts import SYSTEM_ACTOR_EMAIL
 from apps.mercato.models import TransferOffer
 from apps.sport import services as sport_services
-from apps.sport.models import Event, Session, TacticalPlan, TacticalPlanPlacement
+from apps.social.models import Announcement, Post
+from apps.sport.models import Attendance, Evaluation, Event, Session, Suspension, TacticalPlan, TacticalPlanPlacement
+from apps.treasury.models import Due, Expense
 
 pytestmark = pytest.mark.django_db
 
@@ -246,3 +252,243 @@ def test_without_option_no_account_is_modified(fictive_setup):
         assert user.must_change_password is True, email
         assert not TermsAcceptance.objects.filter(user=user).exists(), email
     assert not AuditLog.objects.filter(action_type="accounts.simulation_password_change_waived").exists()
+
+
+def _simulate_today(monkeypatch, day: datetime.date, hour: int = 12) -> None:
+    """Decale ``timezone.now`` au ``day`` voulu (l'horloge continue d'avancer)."""
+
+    real_now = timezone.now
+    target = datetime.datetime.combine(day, datetime.time(hour, 0), tzinfo=datetime.timezone.utc)
+    delta = target - real_now()
+    monkeypatch.setattr(timezone, "now", lambda: real_now() + delta)
+
+
+def _joined_long_ago(club) -> None:
+    """Arrivees anterieures aux dates simulees, quel que soit le jour reel
+    d'execution (aucun du avant le mois d'arrivee)."""
+
+    Membership.all_objects.filter(club=club).update(joined_on=datetime.date(2026, 1, 1))
+
+
+@pytest.mark.parametrize(
+    ("today", "history_month"),
+    [
+        # 1er janvier : l'historique tombe sur l'annee precedente.
+        (datetime.date(2027, 1, 1), datetime.date(2026, 12, 1)),
+        # Mois de reference = fevrier (28 jours), meme annee que le jour.
+        (datetime.date(2027, 3, 10), datetime.date(2027, 2, 1)),
+    ],
+)
+def test_seed_simulation_does_not_depend_on_the_current_year(fictive_setup, monkeypatch, today, history_month):
+    _simulate_today(monkeypatch, today)
+    club = fictive_setup["club"]
+    _joined_long_ago(club)
+
+    out, err = _run_seed(club.slug)
+
+    assert "ECHEC" not in err, err
+    assert "non effectuée" not in out, out
+    assert "INATTENDU" not in out, out
+    current = Season.all_objects.get(club=club, is_current=True)
+    assert current.label == str(today.year)
+    eval_session = Session.all_objects.get(club=club, event__event_date=today)
+    assert eval_session.event.season_id == current.pk
+    assert Evaluation.all_objects.filter(club=club, event=eval_session.event).count() == 3
+
+    history = list(Event.all_objects.filter(club=club, event_date__lt=today).select_related("season"))
+    assert len(history) == 6
+    for event in history:
+        assert event.event_date.replace(day=1) == history_month
+        assert event.season.label == str(history_month.year)
+        assert event.unlocked_by_id is None
+    assert sorted(e.event_date.weekday() for e in history) == [2, 2, 2, 6, 6, 6]
+    assert Suspension.all_objects.filter(club=club).exists()
+    assert Assembly.all_objects.get(club=club).scheduled_date.replace(day=1) == history_month
+    for expense in Expense.all_objects.filter(club=club):
+        assert expense.expense_date.replace(day=1) == history_month
+    assert Due.all_objects.filter(club=club).count() == 2
+
+
+def test_rerun_in_a_later_year_keeps_the_history_month_without_duplicates(fictive_setup, monkeypatch):
+    club = fictive_setup["club"]
+    _joined_long_ago(club)
+    _simulate_today(monkeypatch, datetime.date(2026, 12, 15))
+    _run_seed(club.slug)
+    counted = (Expense, Assembly, Announcement, Due, Post)
+    before = [model.all_objects.filter(club=club).count() for model in counted]
+    sessions_before = Session.all_objects.filter(club=club).count()
+
+    monkeypatch.undo()
+    _simulate_today(monkeypatch, datetime.date(2027, 1, 20))
+    out, err = _run_seed(club.slug)
+
+    assert "ECHEC" not in err, err
+    assert "Mois de référence de l'historique : novembre 2026." in out
+    assert [model.all_objects.filter(club=club).count() for model in counted] == before
+    # Seule la seance d'evaluation du nouveau jour s'ajoute, dans la saison 2027.
+    assert Session.all_objects.filter(club=club).count() == sessions_before + 1
+    assert [s.label for s in Season.all_objects.filter(club=club, is_current=True)] == ["2027"]
+
+
+@pytest.mark.parametrize(
+    # Heure UTC ; club a Africa/Kinshasa (UTC+1) : avant la seance, puis apres.
+    ("hour", "today_late"),
+    [(8, 0), (19, 1)],
+)
+def test_seed_attendance_is_a_realistic_mix(fictive_setup, monkeypatch, hour, today_late):
+    today = datetime.date(2027, 3, 10)
+    _simulate_today(monkeypatch, today, hour)
+    club = fictive_setup["club"]
+    _joined_long_ago(club)
+
+    out, err = _run_seed(club.slug)
+
+    assert "ECHEC" not in err, err
+    assert "ATTENTION" not in out, out
+    sessions = list(Session.all_objects.filter(club=club).select_related("event"))
+    assert len(sessions) == 4
+    for session in sessions:
+        rows = list(Attendance.all_objects.filter(club=club, event=session.event))
+        by_status = Counter(row.status for row in rows)
+        assert all(row.arrived_at <= timezone.now() for row in rows if row.arrived_at)
+        assert by_status[Attendance.Status.EXCUSED_ABSENT] >= 1
+        if session.event.event_date == today:
+            assert by_status[Attendance.Status.PRESENT] == 10
+            assert by_status[Attendance.Status.LATE_ABSENT] == today_late
+        else:
+            assert len(rows) == 14  # 16 joueurs, dont 2 absents sans pointage
+            assert by_status[Attendance.Status.PRESENT] == 10
+            assert by_status[Attendance.Status.LATE_ABSENT] == 2
+            assert by_status[Attendance.Status.EXCUSED_ABSENT] == 2
+
+
+def test_seed_warns_when_the_debtor_joined_after_the_history_month(fictive_setup, monkeypatch):
+    club = fictive_setup["club"]
+    _simulate_today(monkeypatch, datetime.date(2027, 3, 10))
+    Membership.all_objects.filter(club=club).update(joined_on=datetime.date(2027, 3, 1))
+
+    out, err = _run_seed(club.slug)
+
+    assert "ECHEC" not in err, err
+    assert "après le mois de référence" in out
+    assert not Due.all_objects.filter(club=club).exists()
+
+
+def _season(club, author, label: str, start: datetime.date, end: datetime.date, *, is_current: bool = False) -> Season:
+    return Season.all_objects.create(
+        club=club, label=label, start_date=start, end_date=end, is_current=is_current, created_by=author
+    )
+
+
+def _season_state(club) -> list[tuple]:
+    return list(
+        Season.all_objects.filter(club=club)
+        .order_by("pk")
+        .values_list("pk", "label", "start_date", "end_date", "is_current")
+    )
+
+
+def _assert_refused_without_any_write(club, match: str) -> None:
+    models = (AuditLog, User, Membership, MembershipRole, Season, Session, Due, Expense)
+
+    def _counts():
+        return [getattr(m, "all_objects", m.objects).count() for m in models]
+
+    counts, seasons = _counts(), _season_state(club)
+    with pytest.raises(CommandError, match=match):
+        _run_seed(club.slug)
+    assert _counts() == counts
+    assert _season_state(club) == seasons
+
+
+# (label, debut, fin, courante) ; le jour simule est le 10/03/2027.
+_Y2026 = (datetime.date(2026, 1, 1), datetime.date(2026, 12, 31))
+_Y2027 = (datetime.date(2027, 1, 1), datetime.date(2027, 12, 31))
+
+
+@pytest.mark.parametrize(
+    "seasons",
+    [
+        [],
+        [("2026", *_Y2026, True)],
+        [("2027", *_Y2027, False)],
+        [("2026", *_Y2026, True), ("2027", *_Y2027, False)],
+        [("2026", *_Y2026, True), ("2027", *_Y2027, True)],
+    ],
+    ids=["aucune-saison", "courante-passee", "couvrante-non-courante", "autre-courante", "deux-courantes"],
+)
+def test_real_club_current_season_never_changed(fictive_setup, monkeypatch, seasons):
+    _simulate_today(monkeypatch, datetime.date(2027, 3, 10))
+    club, system = fictive_setup["club"], fictive_setup["system"]
+    _add_real_member(club, "vrai.joueur@gmail.com", system)
+    for label, start, end, is_current in seasons:
+        _season(club, system, label, start, end, is_current=is_current)
+
+    _assert_refused_without_any_write(club, "a des comptes réels")
+
+
+def test_real_club_with_current_season_covering_today_keeps_it(fictive_setup, monkeypatch):
+    _simulate_today(monkeypatch, datetime.date(2027, 3, 10))
+    club, system = fictive_setup["club"], fictive_setup["system"]
+    _joined_long_ago(club)
+    _add_real_member(club, "x@club.invalid", system)
+    _season(club, system, "2027", *_Y2027, is_current=True)
+    before = _season_state(club)
+
+    out, err = _run_seed(club.slug)
+
+    assert "seed_simulation terminé." in out, err
+    assert _season_state(club) == before
+    assert not AuditLog.objects.filter(action_type__in=["sport.season_closed", "sport.season_made_current"]).exists()
+
+
+def test_simulation_club_old_current_season_is_replaced(fictive_setup, monkeypatch):
+    _simulate_today(monkeypatch, datetime.date(2027, 3, 10))
+    club, system = fictive_setup["club"], fictive_setup["system"]
+    _joined_long_ago(club)
+    old = _season(club, system, "2026", *_Y2026, is_current=True)
+
+    out, err = _run_seed(club.slug)
+
+    assert "ECHEC" not in err, err
+    old.refresh_from_db()
+    assert old.is_current is False
+    assert Season.all_objects.get(club=club, is_current=True).label == "2027"
+
+
+@pytest.mark.parametrize(
+    ("label", "start", "end"),
+    [
+        # Saison homonyme qui ne couvre pas le jour.
+        ("2027", datetime.date(2027, 7, 1), datetime.date(2028, 6, 30)),
+        # Autre libelle, mais chevauchement avec l'annee civile a creer.
+        ("2026-2027", datetime.date(2026, 7, 1), datetime.date(2027, 1, 31)),
+    ],
+)
+def test_overlapping_season_is_refused_without_any_write(fictive_setup, monkeypatch, label, start, end):
+    _simulate_today(monkeypatch, datetime.date(2027, 3, 10))
+    club = fictive_setup["club"]
+    _season(club, fictive_setup["system"], label, start, end)
+
+    _assert_refused_without_any_write(club, "elle chevaucherait")
+
+
+def test_homonym_seasons_not_covering_today_are_never_reused(fictive_setup, monkeypatch):
+    """Deux saisons de meme libelle, hors de l'annee a creer : ni
+    ``MultipleObjectsReturned``, ni reprise comme saison courante."""
+
+    _simulate_today(monkeypatch, datetime.date(2027, 3, 10))
+    club, system = fictive_setup["club"], fictive_setup["system"]
+    _joined_long_ago(club)
+    homonyms = [
+        _season(club, system, "2027", datetime.date(year, 1, 1), datetime.date(year, 12, 31))
+        for year in (2020, 2021)
+    ]
+
+    out, err = _run_seed(club.slug)
+
+    assert "ECHEC" not in err, err
+    current = Season.all_objects.get(club=club, is_current=True)
+    assert current.pk not in {s.pk for s in homonyms}
+    assert (current.start_date, current.end_date) == _Y2027
+    assert Season.all_objects.filter(club=club).count() == 3

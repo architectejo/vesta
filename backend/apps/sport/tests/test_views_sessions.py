@@ -22,7 +22,7 @@ from apps.sport.models import TeamAssignment
 from apps.sport.tests.conftest import client_for
 from apps.sport.tests.factories import SessionFactory
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("evening_clock")]
 
 TZ = ZoneInfo("Africa/Kinshasa")
 
@@ -145,7 +145,7 @@ def test_locked_session_blocks_writes_and_superuser_can_unlock(ctx):
     assert blocked.data["code"] == "event_locked"
 
     superuser = SuperuserFactory()
-    support_session = SupportSessionFactory(superuser=superuser, club=ctx.club)
+    support_session = SupportSessionFactory(superuser=superuser, club=ctx.club, started_at=timezone.now())
     access = str(RefreshToken.for_user(superuser).access_token)
 
     unlock = APIClient().post(

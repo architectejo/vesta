@@ -17,7 +17,7 @@ from apps.sport.models import Formation, TacticalPlan, TeamAssignment
 from apps.sport.tests.conftest import make_debtor, make_member
 from apps.sport.tests.factories import SessionFactory
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("evening_clock")]
 
 
 def _at(session, hour, minute):

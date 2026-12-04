@@ -22,7 +22,7 @@ from apps.sport.models import Formation, TeamAssignment
 from apps.sport.tests.conftest import client_for, make_debtor, make_member
 from apps.sport.tests.factories import SessionFactory
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("evening_clock")]
 
 TZ = ZoneInfo("Africa/Kinshasa")
 

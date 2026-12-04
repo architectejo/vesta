@@ -15,7 +15,7 @@ from apps.sport import services
 from apps.sport.tests.conftest import client_for
 from apps.sport.tests.factories import MatchFactory, SessionFactory
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("evening_clock")]
 
 
 def test_no_event_today_returns_empty_locker_room(ctx):

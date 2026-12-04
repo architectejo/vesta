@@ -12,7 +12,7 @@ from apps.sport import services
 from apps.sport.models import Attendance
 from apps.sport.tests.factories import SessionFactory
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("evening_clock")]
 
 
 @pytest.fixture

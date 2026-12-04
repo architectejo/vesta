@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import datetime
+
 import factory
 from django.utils import timezone
 
@@ -43,8 +45,11 @@ class SeasonFactory(TenantDjangoModelFactory):
 
     club = factory.SubFactory(ClubFactory)
     label = factory.Sequence(lambda n: f"20{20 + n}")
-    start_date = factory.LazyFunction(lambda: timezone.now().date().replace(month=1, day=1))
-    end_date = factory.LazyFunction(lambda: timezone.now().date().replace(month=12, day=31))
+    # La saison de test couvre l'année précédente, l'année en cours et la
+    # suivante : un événement daté « aujourd'hui ± quelques semaines » y reste
+    # toujours, y compris autour du 1er janvier.
+    start_date = factory.LazyFunction(lambda: datetime.date(timezone.now().year - 1, 1, 1))
+    end_date = factory.LazyFunction(lambda: datetime.date(timezone.now().year + 1, 12, 31))
     created_by = factory.SubFactory(SuperuserFactory)
 
 

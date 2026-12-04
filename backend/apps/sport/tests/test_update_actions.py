@@ -24,7 +24,7 @@ from apps.sport import services
 from apps.sport.models import Attendance, Match, TacticalPlan
 from apps.sport.tests.factories import MatchFactory, SessionFactory
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("evening_clock")]
 
 TZ = ZoneInfo("Africa/Kinshasa")
 

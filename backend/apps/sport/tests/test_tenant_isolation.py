@@ -14,7 +14,7 @@ from apps.sport import services
 from apps.sport.models import TacticalPlan, TeamAssignment
 from apps.sport.tests.factories import SessionFactory
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("evening_clock")]
 
 
 def test_team_assignments_of_one_club_never_leak_to_another(ctx, other_ctx):
