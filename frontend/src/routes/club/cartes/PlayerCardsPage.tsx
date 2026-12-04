@@ -1,8 +1,8 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ApiError } from "../../../api/client";
-import type { ClubPlayerPosition } from "../../../api/clubs";
+import { getMyProfile, type ClubPlayerPosition } from "../../../api/clubs";
 import {
   listPlayerCards,
   type PlayerCardAvailabilityFilter,
@@ -82,6 +82,12 @@ function StatsStrip({ row }: { row: PlayerCardListRow }) {
   );
 }
 
+/** Nombre de colonnes réellement affichées : cartes sur la première ligne. */
+function gridColumnCount(grid: Element): number {
+  const items = Array.from(grid.children) as HTMLElement[];
+  return items.filter((item) => item.offsetTop === items[0]?.offsetTop).length || 1;
+}
+
 export function PlayerCardsPage() {
   const branding = useClubBranding();
   const isDesktop = useMediaQuery("(min-width: 1024px)");
@@ -143,15 +149,21 @@ export function PlayerCardsPage() {
   const activeSeasonId = first?.season_id ?? null;
   const total = lastPage?.count ?? 0;
 
+  const filterCount =
+    (position ? 1 : 0) + (status !== "active" ? 1 : 0) + (availability ? 1 : 0) + (seasonId !== null ? 1 : 0);
+
+  // Club sans autre joueur (§5) : liste non filtrée réduite à la carte du joueur
+  // connecté (jamais en Ghost Mode, où la seule carte est celle d'un autre).
+  const maybeAlone = !search.trim() && filterCount === 0 && total === 1 && rows.length === 1;
+  const profileQuery = useQuery({ queryKey: ["profile", "me"], queryFn: getMyProfile, enabled: maybeAlone, retry: false });
+  const isAlone = maybeAlone && profileQuery.data?.membership_id === rows[0]?.membership_id;
+
   // Joueur choisi (ordinateur) : `?joueur=`, sinon le premier de la liste.
   const joueurParam = Number(searchParams.get("joueur"));
   const selectedRow = rows.find((r) => r.membership_id === joueurParam) ?? rows[0] ?? null;
   function select(row: PlayerCardListRow): void {
     setSearchParams({ joueur: String(row.membership_id) }, { replace: true });
   }
-
-  const filterCount =
-    (position ? 1 : 0) + (status !== "active" ? 1 : 0) + (availability ? 1 : 0) + (seasonId !== null ? 1 : 0);
 
   function resetFilters(): void {
     setSearchInput("");
@@ -184,8 +196,11 @@ export function PlayerCardsPage() {
     if (!isDesktop || view !== "cards") return undefined;
     function onKey(event: KeyboardEvent): void {
       const target = event.target as HTMLElement | null;
-      if (!target?.closest("[data-cards-grid]")) return;
-      const step = { ArrowLeft: -1, ArrowUp: -2, ArrowRight: 1, ArrowDown: 2 }[event.key];
+      const grid = target?.closest("[data-cards-grid]");
+      if (!grid) return;
+      // Haut / bas : une ligne entière, quel que soit le nombre de colonnes (§3.2).
+      const columns = gridColumnCount(grid);
+      const step = { ArrowLeft: -1, ArrowUp: -columns, ArrowRight: 1, ArrowDown: columns }[event.key];
       if (step === undefined || !selectedRow) return;
       const index = rows.findIndex((r) => r.membership_id === selectedRow.membership_id);
       const next = rows[index + step];
@@ -314,9 +329,9 @@ export function PlayerCardsPage() {
   let body;
   if (query.isLoading) {
     body = (
-      <div aria-busy="true" aria-label="Chargement des cartes" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div aria-busy="true" aria-label="Chargement des cartes" className="grid grid-cols-2 gap-3 min-[600px]:grid-cols-3">
         {Array.from({ length: 6 }, (_, i) => (
-          <Skeleton key={i} variant="player-card" />
+          <Skeleton key={i} variant="player-card" size="sm" />
         ))}
       </div>
     );
@@ -467,6 +482,8 @@ export function PlayerCardsPage() {
       {toolbar}
 
       {body}
+
+      {isAlone ? <EmptyState message="Vous êtes le seul joueur du club pour l'instant." /> : null}
 
       {query.hasNextPage || (rows.length > 0 && !query.isLoading) ? (
         <div className="space-y-2 text-center">

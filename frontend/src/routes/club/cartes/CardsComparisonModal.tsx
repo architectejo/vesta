@@ -100,7 +100,7 @@ export function CardsComparisonModal({
           <EmptyState message="Choisissez au moins 2 joueurs à comparer." />
         ) : query.isLoading ? (
           <div aria-busy="true" className="space-y-2">
-            <Skeleton variant="player-card" className="w-[168px]" />
+            <Skeleton variant="player-card" size="sm" className="w-[168px]" />
             <Skeleton variant="row" />
             <Skeleton variant="row" />
           </div>

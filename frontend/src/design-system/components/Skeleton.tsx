@@ -6,6 +6,8 @@ export type SkeletonVariant = "row" | "table-row" | "card" | "kpi" | "pitch" | "
 
 export interface SkeletonProps {
   variant?: SkeletonVariant;
+  /** `variant="player-card"` seulement : mêmes tailles que `PlayerTradingCard`. */
+  size?: "md" | "sm";
   className?: string;
 }
 
@@ -13,7 +15,7 @@ export interface SkeletonProps {
  * Bloc gris animé (docs/lot0/design-system.md §3.5). Statique si
  * `prefers-reduced-motion: reduce` (géré globalement dans tokens.css).
  */
-export function Skeleton({ variant = "row", className = "" }: SkeletonProps) {
+export function Skeleton({ variant = "row", size = "md", className = "" }: SkeletonProps) {
   const base = "rounded-md bg-skeleton motion-safe:animate-skeleton";
 
   if (variant === "row") {
@@ -51,11 +53,17 @@ export function Skeleton({ variant = "row", className = "" }: SkeletonProps) {
 
   if (variant === "player-card") {
     // Carte de joueur (docs/ecrans/club-carte-joueur.md A7) : même silhouette
-    // (`clip-path`) que `PlayerTradingCard`, puis deux lignes pour « Au club ».
+    // (`clip-path`) que `PlayerTradingCard`, puis deux lignes de texte. Largeur
+    // fluide : jamais plus large que son conteneur (2 cartes `sm` à 360 px).
+    const isSmall = size === "sm";
     return (
-      <div className={["space-y-3", className].join(" ")}>
+      <div className={["w-full min-w-0 space-y-3", isSmall ? "player-trading-card--sm mx-auto" : "", className].join(" ")}>
         <div
-          className="player-trading-card__shape mx-auto h-[320px] w-[280px] bg-skeleton motion-safe:animate-skeleton"
+          data-skeleton-card
+          className={[
+            "player-trading-card__shape mx-auto w-full bg-skeleton motion-safe:animate-skeleton",
+            isSmall ? "h-[230px] max-w-[168px]" : "h-[320px] max-w-[280px]",
+          ].join(" ")}
         />
         <div className="space-y-2">
           <div className={[base, "h-3 w-3/5"].join(" ")} />

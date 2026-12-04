@@ -392,12 +392,9 @@ export function PlayerTradingCard({
               style={{ backgroundColor: "var(--color-player-card-band-bg)" }}
             >
               <p
-                className="text-lg font-bold"
-                style={{
-                  color: "var(--color-player-card-band-fg)",
-                  textWrap: "balance",
-                  overflowWrap: "anywhere",
-                }}
+                data-card-name
+                className="player-trading-card__words text-lg font-bold"
+                style={{ color: "var(--color-player-card-band-fg)" }}
               >
                 {nameBandPrefix}
                 {fullName}

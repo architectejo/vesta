@@ -101,7 +101,7 @@ export function PlayerComparisonModal({
                 return (
                   <div key={player.id} className="w-[168px] shrink-0">
                     {cardQueries[index]?.isLoading ? (
-                      <Skeleton variant="player-card" className="w-[168px]" />
+                      <Skeleton variant="player-card" size="sm" className="w-[168px]" />
                     ) : card ? (
                       <PlayerTradingCard
                         size="sm"

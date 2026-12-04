@@ -17,9 +17,10 @@ vi.mock("../../../api/playerCards", async () => {
 });
 vi.mock("../../../api/clubs", async () => {
   const actual = await vi.importActual<typeof import("../../../api/clubs")>("../../../api/clubs");
-  return { ...actual, searchActiveClubPlayers: vi.fn().mockResolvedValue([]) };
+  return { ...actual, searchActiveClubPlayers: vi.fn().mockResolvedValue([]), getMyProfile: vi.fn() };
 });
 
+import { getMyProfile, type MyProfile } from "../../../api/clubs";
 import { comparePlayers, getPlayerStats, listPlayerCards } from "../../../api/playerCards";
 import { PlayerCardsPage } from "./PlayerCardsPage";
 
@@ -113,6 +114,7 @@ function setDesktop(on: boolean): void {
 describe("PlayerCardsPage", () => {
   beforeEach(() => {
     vi.mocked(getPlayerStats).mockResolvedValue(STATS);
+    vi.mocked(getMyProfile).mockResolvedValue({ membership_id: 99 } as MyProfile);
   });
   afterEach(() => {
     vi.clearAllMocks();
@@ -325,6 +327,47 @@ describe("PlayerCardsPage", () => {
     expect(within(dialog).getAllByText("Ce joueur n'est plus consultable.").length).toBeGreaterThan(0);
     expect(within(dialog).getByText(/Jean Kabila — attributs non publics/)).toBeInTheDocument();
     expect(within(dialog).getByText("Club voisin")).toBeInTheDocument();
+  });
+
+  it("seul joueur du club : sa carte et le message ; pas pour la carte d'un autre", async () => {
+    const message = "Vous êtes le seul joueur du club pour l'instant.";
+    vi.mocked(listPlayerCards).mockResolvedValue(page([row(1, "Aimé", "Kalonji")]));
+    vi.mocked(getMyProfile).mockResolvedValue({ membership_id: 1 } as MyProfile);
+    const first = renderPage();
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Voir la fiche détaillée de Aimé Kalonji" })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Défenseur" }));
+    await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument());
+    first.unmount();
+
+    vi.mocked(getMyProfile).mockClear().mockResolvedValue({ membership_id: 99 } as MyProfile);
+    renderPage();
+    await screen.findByRole("button", { name: "Voir la fiche détaillée de Aimé Kalonji" });
+    await waitFor(() => expect(getMyProfile).toHaveBeenCalled());
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+  });
+
+  it.each([2, 3])("ordinateur : les flèches haut et bas sautent une ligne de %i cartes", async (columns) => {
+    setDesktop(true);
+    const names = ["Un", "Deux", "Trois", "Quatre", "Cinq", "Six"];
+    vi.mocked(listPlayerCards).mockResolvedValue(page(names.map((name, i) => row(i + 1, name, "Test"))));
+    // jsdom ne met rien en page : on simule la position verticale des cartes.
+    const spy = vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+      return Math.floor(Array.from(this.parentElement?.children ?? []).indexOf(this) / columns) * 250;
+    });
+    const user = userEvent.setup();
+    renderPage();
+    const card = await screen.findByRole("button", { name: "Voir la fiche détaillée de Un Test" });
+    const current = () => document.querySelector('[data-cards-grid] [aria-current="true"] button')?.getAttribute("aria-label");
+    card.focus();
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => expect(current()).toBe(`Voir la fiche détaillée de ${names[columns]} Test`));
+    await user.keyboard("{ArrowRight}");
+    await waitFor(() => expect(current()).toBe(`Voir la fiche détaillée de ${names[columns + 1]} Test`));
+    await user.keyboard("{ArrowUp}");
+    await waitFor(() => expect(current()).toBe("Voir la fiche détaillée de Deux Test"));
+    spy.mockRestore();
   });
 
   it("n'émet aucune erreur console", async () => {

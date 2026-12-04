@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
 /**
  * « Cartes des joueurs » (/club/joueurs) : la page ne défile jamais
@@ -78,49 +78,81 @@ const CLUB = {
   secondary_color: "#f59e0b",
 };
 
+const PROFILE = {
+  membership_id: 1,
+  club: CLUB,
+  identity: { first_name: "Paul", last_name: "Président", photo: null },
+  roles: [{ role: "president", label: "Président" }],
+  capabilities: { can_view_board_dashboard: true },
+};
+
 const WIDTHS = [360, 1024, 1280, 1366, 1920];
 
 // Poste sans le navigateur Playwright attendu : `E2E_CHANNEL=chrome`.
 if (process.env.E2E_CHANNEL) test.use({ channel: process.env.E2E_CHANNEL });
 
+/** Ouvre la session simulée d'un Président (aucun appel au backend). */
+async function openSession(page: Page): Promise<void> {
+  await page.addInitScript((club) => {
+    window.sessionStorage.setItem("vesta:access", "jeton-simule");
+    window.sessionStorage.setItem("vesta:refresh", "jeton-simule");
+    window.sessionStorage.setItem(
+      "vesta:identity",
+      JSON.stringify({
+        user: {
+          id: 1,
+          email: "president@example.test",
+          first_name: "Paul",
+          last_name: "Président",
+          is_superuser: false,
+          must_change_password: false,
+          preferred_theme: "dark",
+        },
+        club,
+      }),
+    );
+    window.sessionStorage.setItem("vesta:photo-prompt-seen", "1");
+  }, CLUB);
+}
+
+test("cartes des joueurs : les squelettes tiennent à deux par ligne à 360 px", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openSession(page);
+  await page.route("**/api/v1/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    // La liste des cartes ne répond jamais : la page reste en chargement.
+    if (path.endsWith("/clubs/players/cards/")) return undefined;
+    let body: unknown = { count: 0, results: [], next: null, previous: null };
+    if (path.endsWith("/auth/terms/pending/")) body = null;
+    else if (path.endsWith("/clubs/profile/me/")) body = PROFILE;
+    return route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
+  });
+
+  await page.goto("/club/joueurs");
+  await expect(page.locator("[data-skeleton-card]")).toHaveCount(6);
+  const boxes = await page.locator("[data-skeleton-card]").evaluateAll((items) =>
+    items.map((item) => {
+      const rect = item.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, top: Math.round(rect.top) };
+    }),
+  );
+  expect(boxes.filter((b) => b.top === boxes[0].top)).toHaveLength(2);
+  expect(boxes[0].right).toBeLessThanOrEqual(boxes[1].left);
+  expect(Math.max(...boxes.map((b) => b.right))).toBeLessThanOrEqual(360);
+});
+
 for (const width of WIDTHS) {
   test(`cartes des joueurs : aucun défilement horizontal à ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width < 1024 ? 740 : 540 });
-    await page.addInitScript((club) => {
-      window.sessionStorage.setItem("vesta:access", "jeton-simule");
-      window.sessionStorage.setItem("vesta:refresh", "jeton-simule");
-      window.sessionStorage.setItem(
-        "vesta:identity",
-        JSON.stringify({
-          user: {
-            id: 1,
-            email: "president@example.test",
-            first_name: "Paul",
-            last_name: "Président",
-            is_superuser: false,
-            must_change_password: false,
-            preferred_theme: "dark",
-          },
-          club,
-        }),
-      );
-      window.sessionStorage.setItem("vesta:photo-prompt-seen", "1");
-    }, CLUB);
+    await openSession(page);
 
     await page.route("**/api/v1/**", (route) => {
       const url = new URL(route.request().url());
       const path = url.pathname;
       let body: unknown = { count: 0, results: [], next: null, previous: null };
       if (path.endsWith("/auth/terms/pending/")) body = null;
-      else if (path.endsWith("/clubs/profile/me/")) {
-        body = {
-          membership_id: 1,
-          club: CLUB,
-          identity: { first_name: "Paul", last_name: "Président", photo: null },
-          roles: [{ role: "president", label: "Président" }],
-          capabilities: { can_view_board_dashboard: true },
-        };
-      } else if (path.endsWith("/clubs/players/cards/")) {
+      else if (path.endsWith("/clubs/profile/me/")) body = PROFILE;
+      else if (path.endsWith("/clubs/players/cards/")) {
         body = {
           count: ROWS.length,
           limit: 24,
@@ -206,9 +238,13 @@ for (const width of WIDTHS) {
           }
         }
       }
-      return { count: items.length, widths, photosOutside, cutWords };
+      const tops = Array.from(document.querySelectorAll<HTMLElement>("[data-cards-grid] li"), (li) => li.offsetTop);
+      const perRow = tops.filter((top) => top === tops[0]).length;
+      return { count: items.length, widths, perRow, photosOutside, cutWords };
     });
     expect(cards.count).toBe(ROWS.length);
+    // §6 : deux cartes par ligne à 360 et 1024 px.
+    if (width === 360 || width === 1024) expect(cards.perRow, JSON.stringify(cards)).toBe(2);
     expect(Math.min(...cards.widths), JSON.stringify(cards)).toBeGreaterThanOrEqual(132);
     expect(Math.max(...cards.widths), JSON.stringify(cards)).toBeLessThanOrEqual(168);
     expect(cards.photosOutside).toBe(0);
