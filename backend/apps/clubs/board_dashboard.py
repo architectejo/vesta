@@ -737,7 +737,7 @@ def _discipline(ctx: _Ctx) -> dict:
                     "matches_total": s.matches_total,
                     "matches_served": s.matches_served,
                     "matches_remaining": s.matches_total - s.matches_served,
-                    "since": s.created_at.date().isoformat(),
+                    "since": s.created_at.astimezone(ctx.tz()).date().isoformat(),
                 }
             )
         card = {

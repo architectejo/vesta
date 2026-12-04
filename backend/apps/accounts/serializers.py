@@ -102,7 +102,14 @@ class PersonalInfoUpdateSerializer(serializers.Serializer):
     def validate_birth_date(self, value):
         from django.utils import timezone
 
-        if value is not None and value > timezone.now().date():
+        from apps.core.tenant import get_active_club
+        from apps.logistics.services import get_club_today
+
+        # Compte sans club actif : aucun fuseau connu, date UTC (la borne
+        # la plus stricte entre UTC et les fuseaux en avance sur UTC).
+        club = get_active_club()
+        today = get_club_today(club) if club is not None else timezone.now().date()
+        if value is not None and value > today:
             raise serializers.ValidationError("La date ne peut pas être dans le futur.")
         return value
 

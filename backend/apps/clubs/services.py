@@ -40,6 +40,7 @@ from apps.clubs.models import (
 )
 from apps.core.roles import has_any_role
 from apps.core.services import log_action
+from apps.logistics.services import get_club_today
 
 logger = logging.getLogger(__name__)
 
@@ -1177,7 +1178,7 @@ def create_or_update_player(
         position_detail=position_detail,
         jersey_number=jersey_number,
         requested_contribution_type_label=requested_contribution_type_label,
-        joined_on=joined_on or now.date(),
+        joined_on=joined_on or get_club_today(club, now=now),
         added_by=added_by,
     )
     membership.save()  # full_clean() (coherence) + journal (signal, tache 1.6)
@@ -1301,7 +1302,7 @@ def _import_single_row(*, club, added_by, raw_row: dict[str, Any], now) -> Playe
         height_cm=height_cm,
         sponsor=None,
         status=Membership.Status.ACTIVE,
-        joined_on=now.date(),
+        joined_on=get_club_today(club, now=now),
         requested_contribution_type_label=requested_contribution_type_label,
         now=now,
     )
@@ -1686,7 +1687,7 @@ def add_player_with_sponsor(
             height_cm=height_cm,
             sponsor=sponsor,
             status=Membership.Status.PENDING,
-            joined_on=now.date(),
+            joined_on=get_club_today(club, now=now),
             requested_contribution_type_label=requested_contribution_type_label,
             now=now,
         )
@@ -2262,7 +2263,7 @@ def cancel_membership_application(
             )
 
         membership.status = Membership.Status.DEPARTED
-        membership.left_on = now.date()
+        membership.left_on = get_club_today(club, now=now)
         membership.left_reason = Membership.LeftReason.CANCELLED
         membership.left_by = president_user
         membership.save()  # journalise automatiquement (signal, tache 1.6 -- log_membership_departed)

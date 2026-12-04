@@ -62,6 +62,7 @@ from apps.core.reserved_accounts import validate_email_not_reserved
 from apps.core.services import log_action
 from apps.licences.models import Licence
 from apps.licences.services import TRIAL_DURATION_DAYS
+from apps.logistics.services import get_club_today
 
 __all__ = [
     "ClubCreationError",
@@ -338,7 +339,7 @@ def create_club_with_founder(
                 position=position,
                 position_detail=position_detail,
                 jersey_number=jersey_number,
-                joined_on=now.date(),
+                joined_on=get_club_today(club, now=now),
                 added_by=user,
             )
             membership.save()  # full_clean() + journal "membership.created" (signal, tache 1.6)

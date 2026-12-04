@@ -1917,7 +1917,7 @@ def _notify_incident(incident: Incident, suspension: Optional[Suspension]) -> No
     from apps.notifications.services import create_notification
 
     label = dict(Incident.IncidentType.choices)[incident.incident_type]
-    message = f"{label} reçu le {timezone.localtime(incident.recorded_at):%d/%m/%Y}."
+    message = f"{label} reçu le {_club_today(incident.club, now=incident.recorded_at):%d/%m/%Y}."
     if suspension is not None:
         message += f" Suspension automatique : {suspension.matches_total} match(s)."
 

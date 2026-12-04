@@ -50,6 +50,7 @@ from typing import Optional
 
 from apps.clubs.models import Membership, Season
 from apps.core.roles import get_active_roles
+from apps.logistics.services import get_club_today as club_date_or_utc
 from apps.medical import services as medical_services
 from apps.medical.models import HealthRecord
 from apps.sport import performance, services
@@ -704,10 +705,9 @@ def get_player_stats(*, membership: Membership, viewer, season_id: Optional[int]
 # ---------------------------------------------------------------------------
 
 
-def _is_minor(birth_date) -> bool:
+def _is_minor(birth_date, today: datetime.date) -> bool:
     if birth_date is None:
         return False
-    today = datetime.date.today()
     age = today.year - birth_date.year - ((today.month, today.day) < (birth_date.month, birth_date.day))
     return age < ADULT_AGE
 
@@ -719,7 +719,7 @@ def _public_consultable(membership: Membership) -> bool:
         and user.is_active
         and not user.is_superuser
         and user.card_publication_consent_at is not None
-        and not _is_minor(user.birth_date)
+        and not _is_minor(user.birth_date, club_date_or_utc(membership.club))
     )
 
 

@@ -26,3 +26,12 @@ def club_today(club=None) -> datetime.date:
     if club is not None and club.pk is not None:
         tz_name = ClubSettings.objects.filter(club_id=club.pk).values_list("timezone", flat=True).first()
     return timezone.now().astimezone(ZoneInfo(tz_name or DEFAULT_CLUB_TIMEZONE)).date()
+
+
+def freeze_at_2330_utc(monkeypatch, utc_day: datetime.date) -> datetime.date:
+    """Fige ``timezone.now`` à 23:30 UTC le ``utc_day`` et renvoie la date
+    d'un club à Kinshasa à cet instant : le lendemain."""
+
+    instant = datetime.datetime.combine(utc_day, datetime.time(23, 30), tzinfo=datetime.timezone.utc)
+    monkeypatch.setattr(timezone, "now", lambda: instant)
+    return utc_day + datetime.timedelta(days=1)

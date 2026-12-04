@@ -10,9 +10,10 @@ import datetime
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 
 from apps.clubs.models import Membership
-from apps.core.tests.clock import club_today
+from apps.core.tests.clock import club_today, freeze_at_2330_utc
 from apps.medical.models import HealthRecord
 from apps.sport import player_stats, services
 from apps.sport.models import Suspension
@@ -261,3 +262,16 @@ def test_parameters_are_validated_in_french(ctx):
 def test_unknown_season_is_refused(ctx):
     with pytest.raises(player_stats.PlayerStatsError):
         player_stats.resolve_season(ctx.club, 999999)
+
+
+def test_public_card_adulthood_follows_the_players_club_date(monkeypatch, ctx):
+    """À 23:30 UTC, un club à Kinshasa est déjà au lendemain (CDC 4.7) : le
+    joueur qui a 18 ans ce jour-là n'est plus mineur."""
+
+    today = freeze_at_2330_utc(monkeypatch, datetime.date(2026, 3, 10))
+    user = ctx.player.user
+    user.card_publication_consent_at = timezone.now()
+    user.birth_date = today.replace(year=today.year - 18)
+    assert player_stats._public_consultable(ctx.player) is True
+    user.birth_date += datetime.timedelta(days=1)
+    assert player_stats._public_consultable(ctx.player) is False

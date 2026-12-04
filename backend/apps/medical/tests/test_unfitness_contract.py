@@ -10,6 +10,7 @@ import datetime
 import pytest
 from django.utils import timezone
 
+from apps.core.tests.clock import club_today
 from apps.medical import services
 from apps.medical.models import HealthRecord
 
@@ -67,7 +68,7 @@ def test_unfit_without_return_date(ctx):
 def test_overdue_return_date_does_not_make_player_fit(ctx):
     """§2.4 : « Une date de retour depassee ne rend pas le joueur apte ». """
 
-    past_date = timezone.localdate() - datetime.timedelta(days=10)
+    past_date = club_today(ctx.club) - datetime.timedelta(days=10)
     _set_fitness(ctx.player, status=HealthRecord.FitnessStatus.UNFIT, return_date=past_date)
 
     result = services.get_unfitness_reason(ctx.player)
@@ -86,7 +87,7 @@ def test_overdue_return_date_does_not_make_player_fit(ctx):
 def test_sport_integration_receives_real_unfitness(ctx):
     from apps.sport import services as sport_services
 
-    return_date = timezone.localdate() + datetime.timedelta(days=14)
+    return_date = club_today(ctx.club) + datetime.timedelta(days=14)
     _set_fitness(ctx.player, status=HealthRecord.FitnessStatus.UNFIT, return_date=return_date, actor=ctx.doctor.user)
 
     # Le point d'integration en attente (apps.sport.services._get_medical_unfitness)

@@ -554,7 +554,7 @@ def test_compare_hides_foreign_players_without_consent_minors_and_departed(ctx, 
     no_consent = make_member(other_ctx.club)
     minor = make_member(other_ctx.club)
     minor.user.card_publication_consent_at = timezone.now()
-    minor.user.birth_date = datetime.date.today().replace(year=datetime.date.today().year - 15)
+    minor.user.birth_date = datetime.date(club_today().year - 15, 1, 1)
     minor.user.save()
     gone = make_member(other_ctx.club, status=Membership.Status.DEPARTED, left_on=club_today(),
                        left_reason=Membership.LeftReason.RESIGNATION)

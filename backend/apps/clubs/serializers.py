@@ -484,12 +484,18 @@ class ClubCreationInputSerializer(serializers.Serializer):
     def validate_timezone_name(self, value: str) -> str:
         return _validate_timezone(value)
 
-    def validate_birth_date(self, value):
+    def validate(self, attrs):
+        from zoneinfo import ZoneInfo
+
         from django.utils import timezone as dj_timezone
 
-        if value is not None and value > dj_timezone.now().date():
-            raise serializers.ValidationError("La date ne peut pas être dans le futur.")
-        return value
+        # Le club n'existe pas encore : « aujourd'hui » dans le fuseau
+        # choisi a l'etape 1 (CDC 4.7).
+        birth_date = attrs.get("birth_date")
+        today = dj_timezone.now().astimezone(ZoneInfo(attrs["timezone_name"])).date()
+        if birth_date is not None and birth_date > today:
+            raise serializers.ValidationError({"birth_date": ["La date ne peut pas être dans le futur."]})
+        return attrs
 
     def validate_accept_terms(self, value: bool) -> bool:
         if not value:

@@ -18,10 +18,11 @@ santé n'est exposée entre clubs, 10.2 n° 16).
 
 from __future__ import annotations
 
-import datetime
-
+from django.utils import timezone
 from rest_framework import serializers
 
+from apps.core.tenant import get_active_club
+from apps.logistics.services import get_club_today
 from apps.mercato.models import MercatoMessage, MercatoThread, TransferOffer
 
 __all__ = [
@@ -41,7 +42,8 @@ __all__ = [
 def _age(birth_date) -> int | None:
     if birth_date is None:
         return None
-    today = datetime.date.today()
+    club = get_active_club()
+    today = get_club_today(club) if club is not None else timezone.now().date()
     return today.year - birth_date.year - ((today.month, today.day) < (birth_date.month, birth_date.day))
 
 

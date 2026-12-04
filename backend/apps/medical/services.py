@@ -43,6 +43,7 @@ from apps.clubs.models import COACHING_STAFF_ROLES, Membership, MembershipRole, 
 from apps.core.private_files import rename_upload_to_real_type
 from apps.core.roles import get_active_roles, has_any_role
 from apps.core.services import log_action
+from apps.logistics.services import get_club_today
 from apps.medical.models import HealthRecord, Injury, InjuryFollowUp, MedicalDocument
 
 __all__ = [
@@ -455,7 +456,7 @@ def update_fitness(
 
     if status != HealthRecord.FitnessStatus.UNFIT:
         return_date = None
-    elif return_date is not None and return_date < timezone.localdate():
+    elif return_date is not None and return_date < get_club_today(membership.club, now=now):
         raise MedicalValidationError("La date de retour ne peut pas être dans le passé.")
 
     record.fitness_status = status
@@ -609,10 +610,16 @@ def _notify_injury_reported(*, injury: Injury, membership: Membership) -> None:
         create_notification(
             recipient=coach_membership.user,
             event_type=Notification.EventType.INJURY_DECLARED,
-            message=f"{player_name} est inapte : blessure déclarée le {format_date_fr(timezone.localdate())}.",
+            message=f"{player_name} est inapte : blessure déclarée le {format_date_fr(_reported_on(injury))}.",
             club=membership.club,
             target=injury,
         )
+
+
+def _reported_on(injury: Injury) -> date:
+    """Date de declaration de la blessure, dans le fuseau du club (CDC 4.7)."""
+
+    return get_club_today(injury.club, now=injury.reported_at)
 
 
 def _get_injury_or_error(*, injury_id, club) -> Injury:
@@ -646,7 +653,7 @@ def complete_injury_report(
             "Vous pouvez fixer l'aptitude et suivre les blessures déclarées, mais pas compléter la fiche "
             "tant que le joueur n'a pas donné son consentement au traitement de ses données de santé."
         )
-    if return_date is not None and injury.reported_at is not None and return_date < injury.reported_at.date():
+    if return_date is not None and injury.reported_at is not None and return_date < _reported_on(injury):
         raise MedicalValidationError("La date de retour ne peut pas être avant la blessure.")
 
     now = now or timezone.now()
@@ -690,15 +697,15 @@ def add_injury_followup(*, injury: Injury, actor, entry_date: date, note: str, n
         )
     if not (note or "").strip():
         raise MedicalValidationError("Ce champ est obligatoire.")
-    today = timezone.localdate()
+    now = now or timezone.now()
+    today = get_club_today(injury.club, now=now)
     if entry_date > today:
         raise MedicalValidationError("La date ne peut pas être dans le futur.")
-    if injury.reported_at is not None and entry_date < injury.reported_at.date():
+    if injury.reported_at is not None and entry_date < _reported_on(injury):
         raise MedicalValidationError("La date ne peut pas être avant la blessure.")
     if new_return_date is not None and new_return_date < today:
         raise MedicalValidationError("La date de retour ne peut pas être dans le passé.")
 
-    now = now or timezone.now()
     followup = InjuryFollowUp(
         club_id=injury.club_id, injury=injury, entry_date=entry_date, note=note, created_by=actor
     )
@@ -723,13 +730,13 @@ def declare_injury_return(*, injury: Injury, actor, return_date: date, now=None)
         raise MedicalPermissionError("Réservé au Médecin / référent santé.")
     if injury.status == Injury.Status.RESOLVED:
         raise MedicalValidationError("Cette blessure est déjà clôturée.")
-    today = timezone.localdate()
+    now = now or timezone.now()
+    today = get_club_today(injury.club, now=now)
     if return_date > today:
         raise MedicalValidationError("La date du retour ne peut pas être dans le futur.")
-    if injury.reported_at is not None and return_date < injury.reported_at.date():
+    if injury.reported_at is not None and return_date < _reported_on(injury):
         raise MedicalValidationError("La date du retour ne peut pas être avant la blessure.")
 
-    now = now or timezone.now()
     injury.status = Injury.Status.RESOLVED
     injury.resolved_by = actor
     injury.resolved_at = now

@@ -6,10 +6,10 @@ par chaque service metier de ce module."""
 from __future__ import annotations
 
 import pytest
-from django.utils import timezone
 
 from apps.audit.models import AuditLog
 from apps.audit.services import MedicalContentInLogError
+from apps.core.tests.clock import club_today
 from apps.medical import services
 from apps.medical.models import Injury
 
@@ -55,7 +55,7 @@ def test_followup_note_is_never_logged(ctx):
     injury = services.report_injury(membership=ctx.player, actor=ctx.coach.user, circumstances="Chute.")
     services.give_processing_consent(membership=ctx.player, actor=ctx.player.user)
     followup = services.add_injury_followup(
-        injury=injury, actor=ctx.doctor.user, entry_date=timezone.localdate(), note="Details cliniques confidentiels."
+        injury=injury, actor=ctx.doctor.user, entry_date=club_today(ctx.club), note="Details cliniques confidentiels."
     )
     entry = AuditLog.objects.get(action_type="medical.injury.followup_added", object_id=str(followup.pk))
     assert entry.before is None

@@ -6,8 +6,8 @@ from __future__ import annotations
 import datetime
 
 import pytest
-from django.utils import timezone
 
+from apps.core.tests.clock import club_today
 from apps.medical import services
 from apps.medical.models import HealthRecord, Injury
 
@@ -81,14 +81,14 @@ def test_complete_injury_report_succeeds_with_consent(ctx):
 def test_add_followup_requires_consent_and_doctor_role(ctx):
     injury = services.report_injury(membership=ctx.player, actor=ctx.coach.user, circumstances="Entorse.")
     with pytest.raises(services.ConsentMissingError):
-        services.add_injury_followup(injury=injury, actor=ctx.doctor.user, entry_date=timezone.localdate(), note="RAS")
+        services.add_injury_followup(injury=injury, actor=ctx.doctor.user, entry_date=club_today(ctx.club), note="RAS")
 
     services.give_processing_consent(membership=ctx.player, actor=ctx.player.user)
     with pytest.raises(services.MedicalPermissionError):
-        services.add_injury_followup(injury=injury, actor=ctx.coach.user, entry_date=timezone.localdate(), note="RAS")
+        services.add_injury_followup(injury=injury, actor=ctx.coach.user, entry_date=club_today(ctx.club), note="RAS")
 
     followup = services.add_injury_followup(
-        injury=injury, actor=ctx.doctor.user, entry_date=timezone.localdate(), note="Evolution favorable."
+        injury=injury, actor=ctx.doctor.user, entry_date=club_today(ctx.club), note="Evolution favorable."
     )
     assert followup.pk is not None
 
@@ -103,7 +103,7 @@ def test_followup_service_has_no_update_or_delete(ctx):
 
 def test_declare_return_makes_player_fit_again(ctx):
     injury = services.report_injury(membership=ctx.player, actor=ctx.coach.user, circumstances="Entorse.")
-    services.declare_injury_return(injury=injury, actor=ctx.doctor.user, return_date=timezone.localdate())
+    services.declare_injury_return(injury=injury, actor=ctx.doctor.user, return_date=club_today(ctx.club))
 
     record = services.get_health_record(ctx.player)
     assert record.fitness_status == HealthRecord.FitnessStatus.FIT
@@ -115,7 +115,7 @@ def test_declare_return_keeps_player_unfit_if_another_injury_open(ctx):
     injury_1 = services.report_injury(membership=ctx.player, actor=ctx.coach.user, circumstances="Premiere.")
     services.report_injury(membership=ctx.player, actor=ctx.coach.user, circumstances="Deuxieme.")
 
-    services.declare_injury_return(injury=injury_1, actor=ctx.doctor.user, return_date=timezone.localdate())
+    services.declare_injury_return(injury=injury_1, actor=ctx.doctor.user, return_date=club_today(ctx.club))
 
     record = services.get_health_record(ctx.player)
     assert record.fitness_status == HealthRecord.FitnessStatus.UNFIT
@@ -133,7 +133,7 @@ def test_update_fitness_by_non_doctor_forbidden(ctx):
 
 
 def test_update_fitness_unfit_requires_future_or_no_return_date(ctx):
-    past_date = timezone.localdate() - datetime.timedelta(days=1)
+    past_date = club_today(ctx.club) - datetime.timedelta(days=1)
     with pytest.raises(services.MedicalValidationError):
         services.update_fitness(
             membership=ctx.player, actor=ctx.doctor.user, status=HealthRecord.FitnessStatus.UNFIT, return_date=past_date

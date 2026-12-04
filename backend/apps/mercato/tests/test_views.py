@@ -184,3 +184,24 @@ def test_market_still_accepts_valid_boundaries(ctx, other_ctx):
     assert client.get(url, {"min_rating": "0", "page": "1", "page_size": "100", "min_age": "0"}).status_code == 200
     assert client.get(url, {"min_rating": "10", "max_age": "120"}).status_code == 200
     assert client.get(url, {"club": str(other_ctx.club.pk)}).status_code == 200
+
+
+def test_age_and_age_filters_follow_the_viewer_club_date(monkeypatch):
+    """À 23:30 UTC, le club à Kinshasa est déjà au lendemain (CDC 4.7) : un
+    anniversaire tombant ce jour-là compte."""
+
+    import datetime
+
+    from apps.core.tests.clock import freeze_at_2330_utc
+    from apps.mercato.tests.conftest import build_mercato_club_context
+
+    today = freeze_at_2330_utc(monkeypatch, datetime.date(2026, 3, 10))
+    ctx, other_ctx = build_mercato_club_context(), build_mercato_club_context()
+    services.set_market_availability(membership=other_ctx.player, actor=other_ctx.player.user, is_on_market=True)
+    other_ctx.player.user.birth_date = today.replace(year=today.year - 30)
+    other_ctx.player.user.save()
+    client = client_for(ctx.president.user)
+    url = reverse("mercato:market-list")
+
+    assert [row["age"] for row in client.get(url, {"min_age": 30}).data["results"]] == [30]
+    assert client.get(url, {"max_age": 29}).data["results"] == []

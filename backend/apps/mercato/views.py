@@ -25,6 +25,7 @@ from apps.core.permissions import HasAcceptedLatestTerms, HasCompletedPasswordSe
 from apps.core.roles import has_any_role
 from apps.core.services import resolve_active_membership
 from apps.core.tenant import NoActiveClubError, get_active_club
+from apps.logistics.services import get_club_today
 from apps.mercato import serializers as ser
 from apps.mercato import services
 from apps.mercato.models import MercatoMessage, MercatoThread, TransferOffer
@@ -109,7 +110,6 @@ class MarketListView(APIView):
         return value, None
 
     def get(self, request):
-        import datetime
         from decimal import Decimal, InvalidOperation
 
         from django.db.models import Avg, Q
@@ -136,7 +136,7 @@ class MarketListView(APIView):
         if search:
             queryset = queryset.filter(Q(user__first_name__icontains=search) | Q(user__last_name__icontains=search))
 
-        today = datetime.date.today()
+        today = get_club_today(club)
 
         def years_ago(years):
             try:
