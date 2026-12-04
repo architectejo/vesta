@@ -63,6 +63,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => subscribeToSession(() => setState(readState())), []);
 
   const applySession = useCallback((result: LoginSuccess | ClubCreationSuccess) => {
+    // Une session de support laissée par le compte précédent de l'onglet ne
+    // doit pas survivre à une nouvelle connexion.
+    if (getStoredIdentity()?.user.id !== result.user.id) setActiveSupportSession(null);
     setSessionTokens({ access: result.access, refresh: result.refresh });
     setStoredIdentity({ user: result.user, club: result.club as ClubSummary | null });
   }, []);

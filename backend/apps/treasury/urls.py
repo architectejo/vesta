@@ -140,6 +140,11 @@ urlpatterns = [
     path("expenses/<int:pk>/refuse/", views.ExpenseRefuseView.as_view(), name="expense-refuse"),
     path("expenses/<int:pk>/release/", views.ExpenseReleaseView.as_view(), name="expense-release"),
     path(
+        "expenses/<int:pk>/release-preview/",
+        views.ExpenseReleasePreviewView.as_view(),
+        name="expense-release-preview",
+    ),
+    path(
         "expenses/<int:pk>/release-with-derogation/",
         views.ExpenseDerogationView.as_view(),
         name="expense-derogation",

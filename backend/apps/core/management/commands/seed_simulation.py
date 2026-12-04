@@ -1011,7 +1011,10 @@ class Command(BaseCommand):
                     club=candidate, role=MembershipRole.Role.PRESIDENT, revoked_at__isnull=True
                 ).values_list("membership_id", flat=True)
                 target_membership = (
-                    Membership.all_objects.filter(club=candidate, status=Membership.Status.ACTIVE)
+                    # Le marché exclut les mineurs et les dates de naissance absentes.
+                    mercato_services.exclude_ineligible_players(
+                        Membership.all_objects.filter(club=candidate, status=Membership.Status.ACTIVE)
+                    )
                     .exclude(pk__in=president_ids)
                     .select_related("user")
                     .order_by("pk")
@@ -1022,7 +1025,7 @@ class Command(BaseCommand):
                 break
         if other_club is None:
             self.stdout.write(
-                "  Aucun autre club de simulation (tous comptes à domaine fictif) avec un joueur actif : "
+                "  Aucun autre club de simulation (tous comptes à domaine fictif) avec un joueur actif majeur : "
                 f"section mercato ignorée ({skipped_real_clubs} club(s) réel(s) écarté(s), jamais modifié(s))."
             )
             return

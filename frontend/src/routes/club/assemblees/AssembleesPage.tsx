@@ -38,7 +38,7 @@ function AssemblyCard({ assembly, onOpen }: { assembly: Assembly; onOpen: () => 
         </div>
         <StatusBadge status={CARD_STATUS_KEY[status]} />
       </div>
-      {assembly.status === "scheduled" ? (
+      {status === "convened" ? (
         <p className="mt-2 text-xs text-text-muted">
           {assembly.agenda_items.length} point{assembly.agenda_items.length > 1 ? "s" : ""} à l'ordre du jour
         </p>

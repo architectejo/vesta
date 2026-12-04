@@ -1517,6 +1517,30 @@ BULK_ATTENDANCE_MAX_ITEMS = 100
 
 EXCUSE_REASON_LABELS = {"injured": "Blessé", "travel": "Voyage", "other": "Autre"}
 
+# Libellés fermés qui ne disent rien de la santé : visibles de tous, sans précision.
+EXCUSE_LABELS_OPEN_TO_ALL = (EXCUSE_REASON_LABELS["travel"], EXCUSE_REASON_LABELS["other"])
+
+
+def visible_excuse_reason(reason: str, *, viewer, concerned_user_id, club, viewer_roles=None) -> str:
+    """Part du motif d'absence excusée que ``viewer`` peut lire.
+
+    Position PROVISOIRE la plus prudente (CLAUDE.md §1 et règle n° 11 ; specs
+    contradictoires, à faire trancher par le client) : « Blessé » et toute
+    précision ou texte libre ne vont qu'au joueur concerné et au Médecin du
+    club ; les autres ne reçoivent que « Voyage » ou « Autre », sans
+    précision ; le Superuser ne reçoit rien (10.2 n° 137, 10.3 n° 198)."""
+
+    if not reason or getattr(viewer, "is_superuser", False):
+        return ""
+    if viewer.pk == concerned_user_id:
+        return reason
+    label = reason.split(" : ", 1)[0].strip()
+    public = label if label in EXCUSE_LABELS_OPEN_TO_ALL else ""
+    if public == reason:
+        return reason
+    roles = viewer_roles if viewer_roles is not None else get_active_roles(viewer, club=club)
+    return reason if MembershipRole.Role.DOCTOR in roles else public
+
 
 def _is_coaching_staff(actor, club) -> bool:
     return bool(getattr(actor, "is_superuser", False)) or has_any_role(actor, COACHING_STAFF_ROLES, club=club)

@@ -15,7 +15,7 @@ from rest_framework import serializers
 
 from apps.assemblies.models import AgendaItem, ArchivedDocument, Assembly, AssemblyAttendance, Decision, Minutes
 from apps.assemblies.permissions import ASSEMBLY_CONVENER_ROLES
-from apps.assemblies.services import get_quorum
+from apps.assemblies.services import get_quorum, is_past_assembly
 from apps.clubs.models import MembershipRole
 from apps.core.roles import get_active_roles
 from apps.core.validators import validate_image_or_pdf, validate_upload_size
@@ -156,6 +156,7 @@ class QuorumThresholdInputSerializer(serializers.Serializer):
 class AssemblySerializer(serializers.ModelSerializer):
     agenda_items = AgendaItemSerializer(many=True, read_only=True)
     decisions = DecisionSerializer(many=True, read_only=True)
+    is_past = serializers.SerializerMethodField()
     quorum = serializers.SerializerMethodField()
     minutes = serializers.SerializerMethodField()
     can_manage = serializers.SerializerMethodField()
@@ -172,6 +173,7 @@ class AssemblySerializer(serializers.ModelSerializer):
             "scheduled_time",
             "location",
             "status",
+            "is_past",
             "created_at",
             "agenda_items",
             "decisions",
@@ -183,6 +185,9 @@ class AssemblySerializer(serializers.ModelSerializer):
             "can_sign_vice_president",
         ]
         read_only_fields = fields
+
+    def get_is_past(self, obj: Assembly) -> bool:
+        return is_past_assembly(obj)
 
     def get_quorum(self, obj: Assembly) -> dict:
         return QuorumSerializer(get_quorum(obj)).data

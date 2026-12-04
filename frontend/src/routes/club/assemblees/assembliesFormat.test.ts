@@ -10,6 +10,7 @@ function makeAssembly(overrides: Partial<Assembly> = {}): Assembly {
     scheduled_time: "18:30:00",
     location: "Salle du club",
     status: "scheduled",
+    is_past: false,
     created_at: "2026-09-01T00:00:00Z",
     agenda_items: [],
     decisions: [],
@@ -39,6 +40,16 @@ describe("assembliesFormat", () => {
 
   it("assemblyCardStatus : « convened » pour une AG programmée", () => {
     expect(assemblyCardStatus(makeAssembly({ status: "scheduled" }))).toBe("convened");
+  });
+
+  it("assemblyCardStatus : « pv_to_sign » dès que l'API déclare la date passée, même sans PV", () => {
+    expect(assemblyCardStatus(makeAssembly({ status: "scheduled", is_past: true, minutes: null }))).toBe(
+      "pv_to_sign",
+    );
+  });
+
+  it("assemblyCardStatus : une AG annulée reste « cancelled » même passée", () => {
+    expect(assemblyCardStatus(makeAssembly({ status: "cancelled", is_past: true }))).toBe("cancelled");
   });
 
   it("assemblyCardStatus : « cancelled » pour une AG annulée", () => {

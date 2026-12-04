@@ -93,7 +93,12 @@ export interface BalanceSummary {
   balance: string;
   amount_due: string;
   is_in_good_standing: boolean;
-  /** Raison en français, déjà formulée par l'API (ex. « Le joueur est en dette : 20.00 USD à régulariser. »). */
+  /**
+   * Raison en français, déjà formulée par l'API : 3e personne pour un tiers
+   * (« Le joueur est en dette : 20 USD à régulariser. »), 2e personne quand
+   * le joueur lit sa propre situation (« Vous êtes en dette : 20 USD à
+   * régulariser. », `/treasury/my-balance/`, « Mes cotisations »).
+   */
   reason: string;
   currency: string;
 }
@@ -754,6 +759,26 @@ export function refuseExpense(id: number, reason: string) {
 
 export function releaseExpense(id: number) {
   return apiPost<Expense>(`/treasury/expenses/${id}/release/`, {});
+}
+
+/**
+ * Impact de la libération sur la caisse disponible, calculé par l'API
+ * (décision du client du 04/12/2026) : avertit sans bloquer. Réservé au
+ * Président et au Vice-président (403 sinon).
+ */
+export interface ExpenseReleasePreview {
+  expense_id: number;
+  amount: string;
+  currency: string;
+  available_cash: string;
+  cash_after_release: string;
+  would_be_negative: boolean;
+  /** Avertissement en français, déjà formulé par l'API ; `null` si la caisse reste positive ou nulle. */
+  warning: string | null;
+}
+
+export function getExpenseReleasePreview(id: number) {
+  return apiGet<ExpenseReleasePreview>(`/treasury/expenses/${id}/release-preview/`);
 }
 
 export function releaseExpenseWithDerogation(id: number, reason: string) {

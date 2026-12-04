@@ -189,6 +189,10 @@ def serialize_event_common(event, *, viewer) -> dict:
         "unlock_reason": event.unlock_reason if active else "",
         "unlock_expires_at": expires_at,
         "can_relock": bool(active and getattr(viewer, "is_superuser", False)),
+        "can_unlock": bool(getattr(viewer, "is_superuser", False) and services.is_event_locked(event)),
+        # Le Superuser n'a pas de profil de club : sans ce champ, la page ne
+        # pourrait pas afficher les heures dans le fuseau du club.
+        "club_timezone": event.club.settings.timezone,
     }
 
 
@@ -277,17 +281,18 @@ def serialize_bulk_attendance_result(result: dict, *, viewer, request=None) -> d
 
 def serialize_attendance_capabilities(event, *, viewer) -> dict:
     """Droits de pointage groupé du lecteur (l'interface ne déduit jamais
-    un droit d'un rôle). Faux dès que l'événement est verrouillé."""
+    un droit d'un rôle). Faux dès que l'événement est verrouillé, et toujours
+    faux pour le Superuser : les vues de pointage lui refusent toute écriture
+    (Ghost Mode en lecture seule, ``apps.core.roles.is_ghost_read_access``)."""
 
     from apps.sport.permissions import ATTENDANCE_RECORDER_ROLES, ATTENDANCE_TIME_CORRECTOR_ROLES
 
-    unlocked = getattr(viewer, "is_superuser", False) or not services.is_event_locked(event)
+    unlocked = not services.is_event_locked(event)
     roles = get_active_roles(viewer, club=event.club)
-    is_super = bool(getattr(viewer, "is_superuser", False))
     return {
-        "can_bulk_mark": bool(unlocked and (is_super or roles & ATTENDANCE_RECORDER_ROLES)),
-        "can_bulk_excuse": bool(unlocked and (is_super or roles & ATTENDANCE_TIME_CORRECTOR_ROLES)),
-        "can_set_arrival_time": bool(unlocked and (is_super or roles & ATTENDANCE_TIME_CORRECTOR_ROLES)),
+        "can_bulk_mark": bool(unlocked and roles & ATTENDANCE_RECORDER_ROLES),
+        "can_bulk_excuse": bool(unlocked and roles & ATTENDANCE_TIME_CORRECTOR_ROLES),
+        "can_set_arrival_time": bool(unlocked and roles & ATTENDANCE_TIME_CORRECTOR_ROLES),
     }
 
 
@@ -346,7 +351,15 @@ def serialize_attendance(attendance: Attendance, *, viewer, request=None) -> dic
         "status": attendance.status,
         "status_label": attendance.get_status_display(),
         "arrived_at": attendance.arrived_at,
-        "excused_reason": attendance.excused_reason,
+        # Filtré selon le lecteur ; le statut « Absent excusé » reste toujours.
+        "excused_reason": services.visible_excuse_reason(
+            attendance.excused_reason,
+            viewer=viewer,
+            concerned_user_id=attendance.membership.user_id,
+            club=attendance.membership.club,
+        )
+        if attendance.excused_reason
+        else "",
         "marked_by": _actor(attendance.marked_by, viewer=viewer),
         "client_uuid": str(attendance.client_uuid) if attendance.client_uuid else None,
     }

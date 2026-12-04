@@ -124,14 +124,14 @@ describe("AssistanceRequestDetailModal", () => {
           amount_to_regularize: "20.00",
           can_be_approved: false,
           currency: "USD",
-          reason: "Demande non approuvable : le joueur est en dette (20.00 USD à régulariser).",
+          reason: "Demande non approuvable : le joueur est en dette (20 USD à régulariser).",
         },
       }),
       makeCapabilities(),
     );
 
     expect(
-      await screen.findByText("Demande non approuvable : le joueur est en dette (20.00 USD à régulariser)."),
+      await screen.findByText("Demande non approuvable : le joueur est en dette (20 USD à régulariser)."),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Accepter la demande" })).toBeDisabled();
   });

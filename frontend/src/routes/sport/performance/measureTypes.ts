@@ -1,4 +1,5 @@
 import type { BulkPerformanceInput, BulkPerformanceItem } from "../../../api/performance";
+import type { QueueOwner } from "../../../hooks/offlineQueueOwner";
 
 /** Valeur brute d'une mesure (une seule des quatre, ou un abandon). */
 export type ItemFields = Pick<BulkPerformanceItem, "time_ms" | "distance_m" | "count" | "value" | "outcome">;
@@ -24,6 +25,8 @@ export interface PendingMeasureBatch {
 
 /** Mesure refusée par l'API pour un joueur, gardée sur le téléphone. */
 export interface RefusedMeasure {
+  /** Auteur de la saisie ; absent sur les refus antérieurs : jamais renvoyés. */
+  owner?: QueueOwner | null;
   id: string;
   eventId: number;
   testId: number;

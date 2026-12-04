@@ -201,7 +201,7 @@ class TestBalanceAndEligibility:
             ctx.player, at_date=datetime.date(2026, 3, 13)
         )
         assert (eligible, amount_due) == (False, Decimal("10.00"))
-        assert "10.00" in reason and "dette" in reason.lower()
+        assert reason == "Le joueur est en dette : 10 USD à régulariser."
 
     def test_free_type_payment_is_excluded_from_balance(self, ctx):
         free_type = ContributionTypeFactory(

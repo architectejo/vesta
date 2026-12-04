@@ -274,7 +274,7 @@ class TestCashPayment:
         ctype = monthly_type(ctx)
         put_in_debt(ctx, ctx.player, ctype)
         assert services.is_in_good_standing(ctx.player) == (
-            False, Decimal("10.00"), "Le joueur est en dette : 10.00 USD à régulariser."
+            False, Decimal("10.00"), "Le joueur est en dette : 10 USD à régulariser."
         )
         session = open_session(ctx)
         cash_pay(ctx, session, ctx.player, amount="10")

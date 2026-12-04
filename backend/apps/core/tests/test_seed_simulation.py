@@ -79,7 +79,7 @@ def fictive_setup(settings, tmp_path):
     ClubSettingsFactory(club=other)
     other_president = MembershipFactory(club=other, user=_fictive_user("president@autre.test"), added_by=system)
     MembershipRoleFactory(membership=other_president, club=other, role=MembershipRole.Role.PRESIDENT, appointed_by=system)
-    other_player = MembershipFactory(club=other, user=_fictive_user("cible@autre.test"), added_by=system)
+    other_player = MembershipFactory(club=other, user=_fictive_user("cible@autre.test", birth_date=datetime.date(1990, 1, 15)), added_by=system)
 
     return dict(club=club, other_club=other, system=system, terms=terms, players=players, other_player=other_player)
 

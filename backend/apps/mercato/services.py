@@ -27,6 +27,11 @@ rendu) :
   tranchée par le client).
 - **Publication automatique** (CDC 4.14 étape 6) : câblée dans
   :func:`complete_transfer` (``Post.PostKind.AUTO_TRANSFER``, visibilité « Club »).
+- **Mineurs** (décision du client du 04/12/2026, circuit 9.4 ; CDC 7.5, 10.3
+  n° 65) : les moins de 18 ans (date de leur club) et les joueurs sans date de
+  naissance sont exclus du marché, même si l'indicateur est resté coché.
+  Majorité : même définition que la comparaison entre clubs
+  (``apps.sport.player_stats``).
 """
 
 from __future__ import annotations
@@ -48,12 +53,18 @@ from apps.clubs.models import ClubSettings, Membership, MembershipRole
 from apps.core.roles import has_any_role
 from apps.core.services import log_action
 from apps.core.tenant import active_club
+from apps.logistics.services import get_club_today
 from apps.mercato.models import MercatoMessage, MercatoThread, TransferOffer
+from apps.sport.player_stats import ADULT_AGE, _is_minor
 
 __all__ = [
     "MercatoError",
     "OFFER_INITIATOR_ROLES",
     "MESSAGING_ROLES",
+    "market_ineligibility_reason",
+    "is_market_eligible",
+    "exclude_ineligible_players",
+    "is_public_profile_visible",
     "set_market_availability",
     "transfer_offers_visible_to_club",
     "create_transfer_offer",
@@ -138,6 +149,55 @@ def _ascii_slug(value: str) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Accès au marché : majorité (décision client du 04/12/2026 ; CDC 7.5)
+# ---------------------------------------------------------------------------
+
+MINOR_REFUSAL = "Le marché des transferts est réservé aux joueurs majeurs (18 ans ou plus)."
+MISSING_BIRTH_DATE_REFUSAL = (
+    "Le marché des transferts est réservé aux joueurs majeurs. Renseignez votre date de naissance "
+    "dans « Mon profil » pour passer « Sur le marché »."
+)
+
+
+def market_ineligibility_reason(membership: Membership) -> Optional[str]:
+    """Motif (affiché au joueur lui-même, jamais à un autre club) qui
+    l'exclut du marché, ou ``None``. L'âge s'apprécie à la date de son club."""
+
+    birth_date = membership.user.birth_date
+    if birth_date is None:
+        return MISSING_BIRTH_DATE_REFUSAL
+    if _is_minor(birth_date, get_club_today(membership.club)):
+        return MINOR_REFUSAL
+    return None
+
+
+def is_market_eligible(membership: Membership) -> bool:
+    return market_ineligibility_reason(membership) is None
+
+
+def exclude_ineligible_players(queryset):
+    """Retire d'un queryset d'adhésions les joueurs sans date de naissance et
+    les mineurs (chacun à la date de son propre club)."""
+
+    queryset = queryset.exclude(user__birth_date__isnull=True)
+    # Seuls les joueurs nés après cet horizon (un peu plus de 18 ans, quel que
+    # soit le fuseau) peuvent être mineurs : eux seuls sont évalués un par un.
+    horizon = timezone.now().date() - datetime.timedelta(days=366 * ADULT_AGE)
+    candidates = queryset.filter(user__birth_date__gt=horizon).select_related("user", "club")
+    minor_ids = [membership.pk for membership in candidates if not is_market_eligible(membership)]
+    return queryset.exclude(pk__in=minor_ids)
+
+
+def is_public_profile_visible(membership: Membership, *, viewer_club) -> bool:
+    """Fiche publique mercato : adhésion active, joueur majeur, et « Sur le
+    marché » s'il appartient à un autre club que le lecteur."""
+
+    if membership.status != Membership.Status.ACTIVE or not is_market_eligible(membership):
+        return False
+    return membership.is_on_transfer_market or membership.club_id == getattr(viewer_club, "id", None)
+
+
+# ---------------------------------------------------------------------------
 # Disponibilité (CDC 4.14 ; « Ma disponibilité »)
 # ---------------------------------------------------------------------------
 
@@ -145,6 +205,11 @@ def _ascii_slug(value: str) -> str:
 def set_market_availability(*, membership: Membership, actor, is_on_market: bool, now: Optional[datetime.datetime] = None) -> Membership:
     if getattr(actor, "id", None) != membership.user_id:
         raise MercatoError("Seul le joueur concerné peut changer sa propre disponibilité.")
+    # Se retirer du marché reste toujours possible.
+    if is_on_market:
+        reason = market_ineligibility_reason(membership)
+        if reason is not None:
+            raise MercatoError(reason)
     now = now or timezone.now()
     before = membership.is_on_transfer_market
     membership.is_on_transfer_market = bool(is_on_market)
@@ -186,7 +251,8 @@ def create_transfer_offer(
         raise MercatoError("Ce joueur appartient déjà à votre club.")
     if target_membership.status != Membership.Status.ACTIVE:
         raise MercatoError("Ce joueur n'est plus disponible.")
-    if not target_membership.is_on_transfer_market:
+    # Même message pour un mineur : l'autre club n'apprend rien sur son âge.
+    if not target_membership.is_on_transfer_market or not is_market_eligible(target_membership):
         raise MercatoError(f"{target_membership.user.first_name} n'est plus sur le marché.")
     if not (message or "").strip():
         raise MercatoError("Le message est obligatoire.")

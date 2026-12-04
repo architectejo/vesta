@@ -68,10 +68,16 @@ def test_excused_list_never_exposes_the_detail(ctx):
     point(ctx, session, ctx.coach, status=Attendance.Status.EXCUSED_ABSENT, reason="Blessé : genou gauche, IRM lundi")
     point(ctx, session, ctx.captain, status=Attendance.Status.EXCUSED_ABSENT, reason="texte libre inattendu")
 
-    response = get_stats(ctx.player.user, session)
-    reasons = {item["membership_id"]: item["reason"] for item in response.data["attendance"]["excused_list"]}
-    assert reasons == {ctx.coach.pk: "Blessé", ctx.captain.pk: "Autre"}
-    assert "genou" not in str(response.data)
+    def reasons_for(viewer):
+        response = get_stats(viewer.user, session)
+        assert "genou" not in str(response.data) and "inattendu" not in str(response.data)
+        return {item["membership_id"]: item["reason"] for item in response.data["attendance"]["excused_list"]}
+
+    # Un coéquipier ne lit ni « Blessé » ni un texte libre ; le Médecin lit le
+    # motif de la liste fermée ; le joueur concerné lit le sien.
+    assert reasons_for(ctx.player) == {ctx.coach.pk: "", ctx.captain.pk: ""}
+    assert reasons_for(ctx.doctor) == {ctx.coach.pk: "Blessé", ctx.captain.pk: "Autre"}
+    assert reasons_for(ctx.captain) == {ctx.coach.pk: "", ctx.captain.pk: "Autre"}
 
 
 def test_late_counts_as_present_when_the_club_decides_so(ctx):

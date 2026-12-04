@@ -77,12 +77,12 @@ class AssemblyListCreateView(APIView):
     permission_classes = _GATE + [IsActiveClubMember]
 
     def get(self, request):
-        queryset = Assembly.objects.all()
-        status_filter = request.query_params.get("status")
-        if status_filter == "scheduled":
-            queryset = queryset.filter(status=Assembly.Status.SCHEDULED)
-        elif status_filter == "held":
-            queryset = queryset.filter(status__in=[Assembly.Status.HELD, Assembly.Status.CANCELLED])
+        try:
+            queryset = services.filter_assemblies_by_tab(
+                Assembly.objects.all(), club=get_active_club(), tab=request.query_params.get("status")
+            )
+        except services.AssemblyError as exc:
+            return _assembly_error_response(exc)
         items, count, next_offset = _paginate(request, queryset)
         data = ser.AssemblySerializer(items, many=True, context={"request": request}).data
         return Response({"results": data, "count": count, "next_offset": next_offset})

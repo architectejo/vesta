@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from django.urls import reverse
@@ -15,7 +15,7 @@ from apps.assemblies.tests.factories import AgendaItemFactory, AssemblyFactory
 from apps.audit.models import AuditLog
 from apps.clubs.models import MembershipRole
 from apps.clubs.tests.factories import ClubFactory, ClubSettingsFactory, MembershipFactory, MembershipRoleFactory
-from apps.core.tests.clock import club_today
+from apps.core.tests.clock import club_today, freeze_at_2330_utc
 
 pytestmark = pytest.mark.django_db
 
@@ -276,3 +276,50 @@ class TestQuorumThresholdEndpoint:
         )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+
+class TestListTabsFollowTheDate:
+    """Décision client du 04/12/2026 : une AG est « passée » à partir du
+    lendemain de sa date (fuseau du club), même sans PV. Affichage seul."""
+
+    @staticmethod
+    def _ids(user, tab) -> list[int]:
+        response = _authenticated_client(user).get(reverse("assemblies:assembly-list"), {"status": tab})
+        assert response.status_code == status.HTTP_200_OK, response.data
+        return [row["id"] for row in response.data["results"]]
+
+    def test_today_stays_upcoming_and_yesterday_moves_to_past(self):
+        club = _club()
+        president = _president(club)
+        today = AssemblyFactory(club=club, scheduled_date=club_today(club))
+        yesterday = AssemblyFactory(club=club, scheduled_date=club_today(club) - timedelta(days=1))
+
+        assert self._ids(president.user, "scheduled") == [today.pk]
+        assert self._ids(president.user, "held") == [yesterday.pk]
+        detail = _authenticated_client(president.user).get(
+            reverse("assemblies:assembly-detail", args=[yesterday.pk])
+        )
+        assert detail.data["is_past"] is True
+        assert detail.data["status"] == "scheduled"
+        assert detail.data["minutes"] is None
+        yesterday.refresh_from_db()
+        assert yesterday.status == Assembly.Status.SCHEDULED
+
+    def test_past_follows_the_club_timezone(self, monkeypatch):
+        today = freeze_at_2330_utc(monkeypatch, date(2026, 3, 10))
+        club = _club()
+        president = _president(club)
+        # Date UTC courante : déjà « la veille » à Kinshasa.
+        assembly = AssemblyFactory(club=club, scheduled_date=today - timedelta(days=1))
+
+        assert self._ids(president.user, "scheduled") == []
+        assert self._ids(president.user, "held") == [assembly.pk]
+
+    def test_other_clubs_past_assemblies_stay_invisible(self):
+        club_a, club_b = _club(), _club()
+        president_a = _president(club_a)
+        AssemblyFactory(club=club_b, scheduled_date=club_today(club_b) - timedelta(days=3))
+        AssemblyFactory(club=club_b, status=Assembly.Status.CANCELLED)
+
+        assert self._ids(president_a.user, "held") == []
+        assert self._ids(president_a.user, "scheduled") == []

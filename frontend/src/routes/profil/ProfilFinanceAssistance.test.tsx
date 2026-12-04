@@ -53,7 +53,7 @@ const balance = {
   balance: "-20.00",
   amount_due: "20.00",
   is_in_good_standing: false,
-  reason: "Le joueur est en dette : 20.00 USD à régulariser.",
+  reason: "Vous êtes en dette : 20 USD à régulariser.",
   currency: "USD",
 };
 
@@ -121,7 +121,7 @@ describe("FinancialSituationCard", () => {
     mockNoPayments();
     wrap(<FinancialSituationCard />);
 
-    expect(await screen.findByText(/Le joueur est en dette : 20.00 USD/)).toBeInTheDocument();
+    expect(await screen.findByText("Vous êtes en dette : 20 USD à régulariser.")).toBeInTheDocument();
     expect(await screen.findByText("Aucun paiement enregistré pour l'instant.")).toBeInTheDocument();
     expect(await screen.findByText(/pas encore configuré de lien de paiement/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Contribuer" })).not.toBeInTheDocument();

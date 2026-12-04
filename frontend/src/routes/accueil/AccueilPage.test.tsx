@@ -104,7 +104,7 @@ const defaultBalance: MyBalance = {
   balance: "0.00",
   amount_due: "0.00",
   is_in_good_standing: true,
-  reason: "Le joueur est en ordre.",
+  reason: "Vous êtes en ordre.",
   currency: "USD",
 };
 
@@ -172,7 +172,7 @@ describe("AccueilPage", () => {
     renderPage();
     expect(await screen.findByText("Ma situation")).toBeInTheDocument();
     expect(await screen.findByText(/Solde : 0 USD/)).toBeInTheDocument();
-    expect(await screen.findByText("Le joueur est en ordre.")).toBeInTheDocument();
+    expect(await screen.findByText("Vous êtes en ordre.")).toBeInTheDocument();
   });
 
   it("masque le bouton « Contribuer » si le club n'a pas configuré de lien de paiement", async () => {

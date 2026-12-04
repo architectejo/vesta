@@ -95,6 +95,7 @@ describe("AssembleesPage : bouton « Convoquer une AG »", () => {
           scheduled_time: "10:00:00",
           location: "",
           status: "scheduled",
+          is_past: false,
           created_at: "2026-10-01T00:00:00Z",
           agenda_items: [],
           decisions: [],
@@ -124,6 +125,7 @@ describe("AssembleesPage : bouton « Convoquer une AG »", () => {
       scheduled_time: "10:00:00",
       location: "",
       status: "scheduled",
+      is_past: false,
       created_at: "2026-10-01T00:00:00Z",
       agenda_items: [],
       decisions: [],
@@ -143,5 +145,40 @@ describe("AssembleesPage : bouton « Convoquer une AG »", () => {
     await waitFor(() => {
       expect(listAssemblies).toHaveBeenCalledWith({ status: "scheduled", limit: 20 });
     });
+  });
+});
+
+describe("AssembleesPage : AG dont la date est passée", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("affiche le badge « PV à signer » dans « Passées », même sans PV", async () => {
+    vi.mocked(getMyProfile).mockResolvedValue(makeProfile("member"));
+    const past = {
+      id: 7,
+      assembly_type: "ordinary",
+      scheduled_date: "2026-11-01",
+      scheduled_time: "10:00:00",
+      location: "",
+      status: "scheduled",
+      is_past: true,
+      agenda_items: [{ id: 1, order: 1, title: "Bilan", description: "" }],
+      decisions: [],
+      minutes: null,
+      can_manage: false,
+      can_convene: false,
+    };
+    vi.mocked(listAssemblies).mockImplementation(((params: { status?: string }) =>
+      Promise.resolve(
+        params.status === "held"
+          ? { count: 1, next_offset: null, results: [past] }
+          : { count: 0, next_offset: null, results: [] },
+      )) as unknown as typeof listAssemblies);
+    renderPage();
+
+    expect(await screen.findByText("PV à signer")).toBeInTheDocument();
+    expect(screen.queryByText("Convoquée")).not.toBeInTheDocument();
+    expect(screen.queryByText(/à l'ordre du jour/)).not.toBeInTheDocument();
   });
 });

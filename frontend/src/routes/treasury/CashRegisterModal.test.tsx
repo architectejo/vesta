@@ -68,7 +68,7 @@ const JEAN = {
   balance: "-10.00",
   amount_due: "10.00",
   is_in_good_standing: false,
-  reason: "Le joueur est en dette : 10.00 USD à régulariser.",
+  reason: "Le joueur est en dette : 10 USD à régulariser.",
   currency: "USD",
 };
 
@@ -130,7 +130,7 @@ describe("CashRegisterFlow", () => {
           balance: "-10.00",
           amount_due: "10.00",
           is_in_good_standing: false,
-          reason: "Le joueur est en dette : 10.00 USD à régulariser.",
+          reason: "Le joueur est en dette : 10 USD à régulariser.",
           currency: "USD",
         },
       ],

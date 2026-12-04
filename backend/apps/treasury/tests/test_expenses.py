@@ -178,7 +178,7 @@ class TestExpenseEntry:
             make_expense(ctx, category)
 
         put_in_debt(ctx, ctx.player, amount="10")
-        with pytest.raises(services.TreasuryValidationError, match="en dette .10.00 USD"):
+        with pytest.raises(services.TreasuryValidationError, match=r"en dette .10 USD à régulariser\)"):
             make_expense(ctx, category, beneficiary_membership=ctx.player)
 
         expense = make_expense(ctx, category, beneficiary_membership=ctx.assistant_treasurer)

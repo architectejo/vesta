@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "../../api/client";
 import { getMyProfile } from "../../api/clubs";
 import {
   getAvailability,
@@ -98,17 +99,21 @@ export function MercatoPage() {
       await setAvailability(value === "on");
       void availabilityQuery.refetch();
       showToast(value === "on" ? "Vous êtes maintenant sur le marché." : "Vous êtes fermé aux offres.");
-    } catch {
+    } catch (error) {
+      // Refus de l'API (mineur, date de naissance absente) : son message.
       // Échec : retour à la valeur précédente (relecture serveur, la valeur
       // affichée vient toujours de `availabilityQuery.data`, jamais d'un état
       // local optimiste) + toast (fiche §6).
       void availabilityQuery.refetch();
-      showToast("Modification non enregistrée. Réessayez.");
+      showToast(
+        error instanceof ApiError && error.status === 400 ? error.detail : "Modification non enregistrée. Réessayez.",
+      );
     }
   }
 
   if (profileQuery.isLoading) return <Loader loading variant="page" />;
 
+  const unavailableReason = availabilityQuery.data?.unavailable_reason ?? null;
   const clubName = profileQuery.data?.club.name ?? "";
   const myBlockedOffer = myOffersQuery.data?.results.find((o) => o.status === "blocked_debt");
 
@@ -158,14 +163,15 @@ export function MercatoPage() {
               label="Ma disponibilité"
               value={availabilityQuery.data?.is_on_transfer_market ? "on" : "off"}
               onChange={(value) => void handleAvailabilityChange(value)}
+              disabled={availabilityQuery.data?.can_join_market === false}
               options={[
                 { value: "off", label: "Fermé aux offres" },
                 { value: "on", label: "Sur le marché" },
               ]}
             />
             <p className="mt-2 text-xs text-text-muted">
-              Sur le marché, les dirigeants des autres clubs peuvent voir votre fiche publique et vous faire une
-              offre.
+              {unavailableReason ??
+                "Sur le marché, les dirigeants des autres clubs peuvent voir votre fiche publique et vous faire une offre."}
             </p>
           </>
         )}
@@ -187,7 +193,7 @@ export function MercatoPage() {
           <EmptyState
             message="Aucune offre reçue."
             description={
-              !availabilityQuery.data?.is_on_transfer_market
+              !availabilityQuery.data?.is_on_transfer_market && !unavailableReason
                 ? "Passez « Sur le marché » pour que les autres clubs puissent vous faire une offre."
                 : undefined
             }

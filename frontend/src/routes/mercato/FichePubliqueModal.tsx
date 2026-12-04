@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ApiError } from "../../api/client";
 import { getPublicPlayer } from "../../api/mercato";
 import { Avatar, Button, EmptyState, IconButton, IconMore, Modal, StatusBadge, Tabs } from "../../design-system";
 import { useClosingState } from "../../hooks/useClosingState";
@@ -104,7 +105,9 @@ export function FichePubliqueModal({ membershipId, canOffer, onClose, onMakeOffe
     >
       {query.isError ? (
         <p role="alert" className="text-sm text-status-danger-fg">
-          Impossible de charger ce détail. Réessayez.
+          {query.error instanceof ApiError && query.error.status === 404
+            ? "Cette fiche n'est plus consultable."
+            : "Impossible de charger ce détail. Réessayez."}
         </p>
       ) : player ? (
         <div className="space-y-4">

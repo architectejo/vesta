@@ -224,7 +224,7 @@ class TestMemberList:
         assert bruno["balance"] == "-6.00"
         assert bruno["amount_due"] == "6.00"
         assert bruno["is_in_good_standing"] is False
-        assert bruno["reason"] == "Le joueur est en dette : 6.00 USD à régulariser."
+        assert bruno["reason"] == "Le joueur est en dette : 6 USD à régulariser."
         assert bruno["currency"] == "USD"
         assert bruno["monthly_type"] == {"id": scenario["ctype"].pk, "name": "Mensuelle 10"}
         assert bruno["last_payment_on"] == scenario["paid_on"].isoformat()

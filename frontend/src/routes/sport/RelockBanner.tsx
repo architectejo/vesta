@@ -18,11 +18,11 @@ export function RelockBanner({
   onRelocked,
 }: {
   kind: "session" | "match";
-  event: Pick<EventCommon, "id" | "can_relock" | "unlock_expires_at">;
+  event: Pick<EventCommon, "id" | "can_relock" | "unlock_expires_at" | "club_timezone">;
   /** Recharge le détail de l'événement. */
   onRelocked: () => void;
 }) {
-  const tz = useClubTimeZone();
+  const tz = useClubTimeZone(event.club_timezone);
   const { showToast } = useToast();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);

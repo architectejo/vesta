@@ -24,6 +24,7 @@ from rest_framework import serializers
 from apps.core.tenant import get_active_club
 from apps.logistics.services import get_club_today
 from apps.mercato.models import MercatoMessage, MercatoThread, TransferOffer
+from apps.mercato.services import is_market_eligible
 
 __all__ = [
     "AvailabilityInputSerializer",
@@ -83,7 +84,7 @@ def serialize_public_player(membership, *, request=None) -> dict:
         "age": _age(user.birth_date),
         "club": _club_brief(membership.club),
         "average_rating": _average_rating(membership),
-        "is_on_transfer_market": membership.is_on_transfer_market,
+        "is_on_transfer_market": membership.is_on_transfer_market and is_market_eligible(membership),
     }
 
 

@@ -59,7 +59,7 @@ function makeRow(overrides: Partial<MemberRow> = {}): MemberRow {
     balance: "-20.00",
     amount_due: "20.00",
     is_in_good_standing: false,
-    reason: "Le joueur est en dette : 20.00 USD à régulariser.",
+    reason: "Le joueur est en dette : 20 USD à régulariser.",
     currency: "USD",
     monthly_type: { id: 3, name: "Mensuelle A" },
     last_payment_on: "2026-08-12",
@@ -225,7 +225,7 @@ describe("MemberSituationModal", () => {
 
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText(/novembre 2026 · 20 USD/)).toBeInTheDocument();
-    expect(within(dialog).getByText("Le joueur est en dette : 20.00 USD à régulariser.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Le joueur est en dette : 20 USD à régulariser.")).toBeInTheDocument();
     expect(within(dialog).getByText(/septembre 2026 · Mensuelle A/)).toBeInTheDocument();
     expect(getMemberDetail).toHaveBeenCalledWith(1);
   });

@@ -32,7 +32,9 @@ class MyBalanceSerializer(serializers.Serializer):
     """Serialisation seule du resume calcule par
     ``services.get_balance_summary`` (aucun calcul ici, CLAUDE.md §5).
 
-    Attend ``{"membership": Membership, "summary": BalanceSummary}``.
+    Attend ``{"membership": Membership, "summary": BalanceSummary}``. Le
+    joueur lit SA situation : raison a la 2e personne (« Vous êtes en
+    dette : 30 USD à régulariser. », decision du client du 04/12/2026).
     """
 
     def to_representation(self, instance):
@@ -45,7 +47,7 @@ class MyBalanceSerializer(serializers.Serializer):
             "balance": str(summary.balance),
             "amount_due": str(summary.amount_due),
             "is_in_good_standing": summary.is_in_good_standing,
-            "reason": summary.reason,
+            "reason": summary.reason_for(is_self=True),
         }
 
 
@@ -327,14 +329,15 @@ class CashPaymentCreateSerializer(CashPaymentPreviewSerializer):
     client_recorded_at = serializers.DateTimeField()
 
 
-def serialize_summary(summary) -> dict:
-    """Sérialise un ``services.BalanceSummary`` (aucun calcul)."""
+def serialize_summary(summary, *, is_self: bool = False) -> dict:
+    """Sérialise un ``services.BalanceSummary`` (aucun calcul). ``is_self`` :
+    le joueur lit sa propre situation (raison à la 2e personne)."""
 
     return {
         "balance": _money(summary.balance),
         "amount_due": _money(summary.amount_due),
         "is_in_good_standing": summary.is_in_good_standing,
-        "reason": summary.reason,
+        "reason": summary.reason_for(is_self=is_self),
         "currency": summary.currency,
     }
 
@@ -811,8 +814,10 @@ def serialize_my_payment(payment, *, detail: bool = False) -> dict:
     return data
 
 
-def serialize_own_lines(own) -> dict:
-    """« Mes cotisations {année} » : une ligne de grille par type."""
+def serialize_own_lines(own, *, is_self: bool = True) -> dict:
+    """« Mes cotisations {année} » : une ligne de grille par type. Le joueur
+    y lit sa propre situation (``is_self``) ; le bureau la lit à la
+    3e personne (:func:`serialize_member_lines`)."""
 
     return {
         "year": own.year,
@@ -828,7 +833,7 @@ def serialize_own_lines(own) -> dict:
             for period in own.periods
         ],
         "states": services.GRID_STATE_LABELS,
-        "player_status": serialize_summary(own.summary),
+        "player_status": serialize_summary(own.summary, is_self=is_self),
         "lines": [
             {
                 "contribution_type": serialize_grid_type(line.contribution_type),
@@ -912,7 +917,10 @@ def serialize_member_lines(lines, *, request) -> dict:
     """Onglet « Grille {année} » : même forme que « Mes cotisations », plus
     l'identité du joueur consulté."""
 
-    return {"player": _grid_player(lines.membership, request=request), **serialize_own_lines(lines)}
+    return {
+        "player": _grid_player(lines.membership, request=request),
+        **serialize_own_lines(lines, is_self=False),
+    }
 
 
 class ContributionImportInputSerializer(serializers.Serializer):

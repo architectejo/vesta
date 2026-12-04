@@ -26,6 +26,7 @@ import { MercatoPage } from "./routes/mercato/MercatoPage";
 import { ProfilPage } from "./routes/profil/ProfilPage";
 import { MatchPage } from "./routes/sport/MatchPage";
 import { SeancePage } from "./routes/sport/SeancePage";
+import { SupportMatchPage, SupportSeancePage } from "./routes/sport/support/SupportEventPages";
 import { TableauNoirPage } from "./routes/sport/TableauNoirPage";
 import { PlansRedirect } from "./routes/sport/PlansRedirect";
 import { VestiairePage } from "./routes/sport/VestiairePage";
@@ -260,7 +261,13 @@ export function App() {
       <Route
         path="/seances/:id"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute
+            supportView={
+              <AdminLayout>
+                <SupportSeancePage />
+              </AdminLayout>
+            }
+          >
             <AppLayout>
               <SeancePage />
             </AppLayout>
@@ -270,7 +277,13 @@ export function App() {
       <Route
         path="/matchs/:id"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute
+            supportView={
+              <AdminLayout>
+                <SupportMatchPage />
+              </AdminLayout>
+            }
+          >
             <AppLayout>
               <MatchPage />
             </AppLayout>

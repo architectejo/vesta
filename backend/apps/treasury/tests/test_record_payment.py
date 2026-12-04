@@ -107,7 +107,7 @@ class TestPreview:
         assert preview.current.is_in_good_standing is False
         assert preview.after.balance == Decimal("-6.00")
         assert preview.after.is_in_good_standing is False
-        assert "6.00 USD" in preview.after.reason
+        assert preview.after.reason == "Le joueur est en dette : 6 USD à régulariser."
 
     def test_type_libre_hors_solde(self, ctx):
         ctype = free_type(ctx)

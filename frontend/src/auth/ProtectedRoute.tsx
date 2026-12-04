@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { OnboardingGate } from "../routes/onboarding/OnboardingGate";
 import { useAuth } from "./AuthContext";
+import { useActiveSupportSession } from "./supportSession";
 
 /**
  * Garde d'accès aux pages protégées. Redirige vers `/connexion` avec le
@@ -11,11 +12,19 @@ import { useAuth } from "./AuthContext";
 export function ProtectedRoute({
   children,
   requireSuperuser = false,
+  supportView,
 }: {
   children: ReactNode;
   requireSuperuser?: boolean;
+  /**
+   * Vue servie à un Superuser pendant une session de support active (CDC 4.18,
+   * 5.4). Réservé aux pages de séance et de match ; partout ailleurs, et sans
+   * session, le Superuser reste renvoyé vers `/admin`.
+   */
+  supportView?: ReactNode;
 }) {
   const { status, user } = useAuth();
+  const supportSession = useActiveSupportSession();
   const location = useLocation();
 
   if (status === "anonymous") {
@@ -28,6 +37,7 @@ export function ProtectedRoute({
   }
 
   if (!requireSuperuser && user?.is_superuser) {
+    if (supportView && supportSession) return <OnboardingGate>{supportView}</OnboardingGate>;
     return <Navigate to="/admin" replace />;
   }
 

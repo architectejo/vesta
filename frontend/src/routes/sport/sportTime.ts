@@ -92,9 +92,16 @@ export function todayIsoDate(timeZone?: string | null, now: Date = new Date()): 
  * Fuseau du club connecté, lu dans le profil (`profile/me`, même cache que
  * les écrans). `undefined` tant qu'il n'est pas connu : fuseau du téléphone.
  */
-export function useClubTimeZone(): string | undefined {
-  const query = useQuery({ queryKey: ["profile", "me"], queryFn: getMyProfile, staleTime: 60_000 });
-  return safeZone(query.data?.club.timezone);
+export function useClubTimeZone(known?: string): string | undefined {
+  // `known` : fuseau déjà fourni par l'API de l'événement (Superuser en session
+  // de support, qui n'a pas de profil de club : rien n'est alors demandé).
+  const query = useQuery({
+    queryKey: ["profile", "me"],
+    queryFn: getMyProfile,
+    staleTime: 60_000,
+    enabled: known === undefined,
+  });
+  return safeZone(known ?? query.data?.club.timezone);
 }
 
 /** « dimanche 4 octobre » à partir d'une date « YYYY-MM-DD » — format

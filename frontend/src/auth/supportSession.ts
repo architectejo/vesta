@@ -8,6 +8,8 @@
  * rechargement accidentel de la page pendant une intervention.
  */
 
+import { useEffect, useState } from "react";
+
 const SUPPORT_SESSION_KEY = "vesta:support-session";
 
 export interface ActiveSupportSession {
@@ -50,6 +52,31 @@ export function getActiveSupportSession(): ActiveSupportSession | null {
   } catch {
     return null;
   }
+}
+
+/** Session de support ouverte et non expirée (l'API reste seule juge). */
+export function isSupportSessionActive(session: ActiveSupportSession | null): session is ActiveSupportSession {
+  return session !== null && new Date(session.expiresAt).getTime() > Date.now();
+}
+
+/** Session de support active de cet onglet, suivie en direct. */
+export function useActiveSupportSession(): ActiveSupportSession | null {
+  const [, setVersion] = useState(0);
+  useEffect(() => subscribeToSupportSession(() => setVersion((v) => v + 1)), []);
+  const session = getActiveSupportSession();
+  const expiresAt = session?.expiresAt;
+  // À l'heure d'expiration, la session est retirée sans attendre une action.
+  useEffect(() => {
+    if (!expiresAt) return;
+    const timer = window.setTimeout(
+      () => {
+        if (getActiveSupportSession()?.expiresAt === expiresAt) setActiveSupportSession(null);
+      },
+      Math.max(0, new Date(expiresAt).getTime() - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [expiresAt]);
+  return isSupportSessionActive(session) ? session : null;
 }
 
 export function setActiveSupportSession(session: ActiveSupportSession | null): void {

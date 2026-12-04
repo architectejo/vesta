@@ -31,6 +31,7 @@ import {
 
 import { getArchivesAccess } from "../routes/club/archives/archivesAccess";
 import { NotificationBellWidget } from "./NotificationBellWidget";
+import { PendingOfflineBanner } from "./PendingOfflineBanner";
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
@@ -181,7 +182,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
           <div className="hidden h-topbar items-center justify-end gap-2 border-b border-border px-4 lg:flex">
             <NotificationBellWidget />
           </div>
-          <main className="mx-auto w-full max-w-5xl flex-1 px-3 py-4 sm:px-4">{children}</main>
+          <main className="mx-auto w-full max-w-5xl flex-1 px-3 py-4 sm:px-4">
+            <PendingOfflineBanner />
+            {children}
+          </main>
           <Footer />
         </div>
       </div>

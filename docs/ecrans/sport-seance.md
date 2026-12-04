@@ -26,11 +26,17 @@ Trésorier, Trésorier adjoint et Intendant ont « — » sur la ligne « Séanc
 
 **Modification limitée au jour même** (fuseau du club). À minuit, la page passe en lecture seule pour tous (4.7).
 
+**Séance d'un jour passé, déverrouillée (10.3 n° 194, état du code au 04/12/2026)** : le bouton « Arrivé » ne pointe plus à l'heure du téléphone ; il ouvre la modale « Arrivée de {nom} » (taille `sm`) avec « Heure d'arrivée » (champ heure, obligatoire, erreur « Saisissez l'heure d'arrivée. »), aide « L'heure doit être comprise dans la journée de la séance. », pied « Annuler » / « Pointer » ; un refus de l'API s'affiche dans la modale. En sélection multiple, l'« Heure d'arrivée commune » devient obligatoire, aide « La journée est passée : saisissez l'heure à laquelle le groupe est arrivé. » Ce mode n'est proposé que si l'API renvoie `capabilities.can_set_arrival_time` ; sinon, bandeau info « La journée de la séance est passée : seul le Coach ou son assistant peut saisir une heure d'arrivée. » Séance à venir : « Les arrivées se pointent le jour même. » L'API reste seule juge de l'heure acceptée.
+
+**Superuser en session de support (10.3 n° 198)** : la même route affiche une vue de support distincte, décrite dans `superuser-espace.md` §4.4 (consultation, « Déverrouiller » avec motif, « Re-verrouiller » ; aucune autre action, aucune donnée médicale ni motif d'absence).
+
 ## 3. Structure de la page
 
 **En-tête** : titre « Séance du {dimanche 27 septembre} » ; contexte « {nom du club} · Rassemblement {07:30} · Limite {08:00} · {terrain} » (terrain facultatif : segment omis s'il n'est pas renseigné) ; `StatusBadge` « Ouverte » / « Verrouillée ». Pas d'action principale en en-tête (l'action principale est dans chaque vue). Menu « … » (Coach, jour même) : « Modifier la séance », « Voir les consignes ». `SyncIndicator` dans la barre supérieure.
 
 **Bandeaux** : hors connexion (« Vous êtes hors connexion. Les pointages sont enregistrés sur ce téléphone et seront envoyés au retour du réseau. ») ; verrouillage (message standard).
+
+**File hors connexion (6.6, 10.3 n° 199)** : chaque pointage ou déclaration de blessure mis en file est rattaché à l'utilisateur et au club qui l'ont saisi. La file n'est affichée (badge « En file ») et rejouée que sous ce même compte et ce même club ; à l'expiration de la session, elle reste sur l'appareil et repart à la reconnexion du même compte. Une saisie d'un autre compte, ou plus ancienne et sans auteur connu, est conservée mais jamais envoyée. La déconnexion ne vide pas la file. Refus de l'API au rejeu : toast « Le pointage de {nom} n'a pas été retenu : {message de l'API} ».
 
 **Bascule de vues** (`Tabs` collants sous l'en-tête sur mobile) : « Pointage » · « Équipes A/B » · « Bilan ».
 
@@ -44,7 +50,7 @@ Trésorier, Trésorier adjoint et Intendant ont « — » sur la ligne « Séanc
    - avatar 40 px, nom, « n° {numéro} · {poste} » ;
    - à droite, si non pointé : bouton secondaire `sm` **« Arrivé »** (zone 44 px) ;
    - si pointé : heure « 07:42 » + `StatusBadge` « Présent » (vert) ou « En retard · compté absent » (rouge) ; rang d'arrivée « #{rang} » en 13 px muted. Le complément « compté absent » vient de l'API, selon le réglage du club (10.2 n° 25 : configurable par club, compté absent par défaut). Si le club a choisi de ne pas compter le retard comme une absence, l'API renvoie « En retard » seul, en orange (proposition : ce n'est alors plus une absence). L'interface ne décide pas du comptage elle-même ;
-   - si absence excusée : `StatusBadge` « Absent excusé » + motif.
+   - si absence excusée : `StatusBadge` « Absent excusé » + motif tel que servi par l'API : complet pour le joueur concerné et le Médecin ; « Voyage » ou « Autre » sans précision pour les autres ; rien pour « Blessé », un texte libre ou le Superuser (provisoire, non tranché, 10.3 n° 200).
    - Un joueur en dette, suspendu, inapte ou en attente d'adhésion **peut être pointé** (le pointage est une présence) ; un petit badge de statut rappelle qu'il ne pourra pas être réparti (voir 3.2). Le libellé de ce badge suit le tableau du §3.2 ter : « Indisponible » en gris pour le Capitaine et les joueurs, le motif pour les rôles qui y ont droit.
 4. Appui sur « Arrivé » : enregistrement immédiat de l'heure exacte du téléphone (mise à jour optimiste, indicateur 16 px sur la ligne), la ligne quitte le filtre « Non pointés » avec une courte animation, toast « {prénom} pointé à {07:42}. » avec action « Annuler » (5 s).
 5. Appui sur le reste de la ligne → modale « Pointage de {nom} ».

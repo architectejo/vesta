@@ -352,8 +352,13 @@ def get_session_stats(session: Session, *, viewer, request=None) -> dict:
             late_list.append({**brief(membership), "arrived_at": row[1]})
         elif status == Attendance.Status.EXCUSED_ABSENT:
             label = (row[2] or "").split(" : ", 1)[0].strip()
-            # Jamais de détail (médical ou autre) : seulement le motif de la liste fermée.
-            excused_list.append({**brief(membership), "reason": label if label in _EXCUSE_LABELS else "Autre"})
+            # Jamais de détail (médical ou autre) : seulement le motif de la liste
+            # fermée, et seulement pour qui peut le lire.
+            visible = services.visible_excuse_reason(
+                row[2] or "", viewer=viewer, concerned_user_id=membership.user_id, club=club, viewer_roles=roles
+            )
+            reason = (label if label in _EXCUSE_LABELS else "Autre") if visible else ""
+            excused_list.append({**brief(membership), "reason": reason})
         elif status in (None, Attendance.Status.ABSENT):
             absent_list.append(brief(membership))
     late_list.sort(key=lambda item: (item["arrived_at"] is None, item["arrived_at"]))

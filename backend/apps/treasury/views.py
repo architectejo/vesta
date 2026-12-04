@@ -474,6 +474,39 @@ class ExpenseDetailView(APIView):
         return _expense_response(expense)
 
 
+class ExpenseReleasePreviewView(APIView):
+    """Caisse disponible avant/après la libération (modale de confirmation,
+    décision du client du 04/12/2026) : avertit sans bloquer. Réservé aux
+    rôles qui libèrent (Pdt, VP) ; dépense d'un autre club : 404."""
+
+    permission_classes = _GATE + [CanReadExpenses]
+
+    def get(self, request, pk):
+        permission = CanValidateExpenses()
+        if not permission.has_permission(request, self):
+            return Response({"detail": permission.message}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            expense = Expense.objects.get(pk=pk)
+        except Expense.DoesNotExist:
+            return _not_found(_EXPENSE_NOT_FOUND)
+        try:
+            preview = services.get_expense_release_preview(expense=expense, requested_by=request.user)
+        except services.TreasuryError as exc:
+            return _treasury_error(exc)
+        return Response(
+            {
+                "expense_id": preview.expense_id,
+                "amount": f"{preview.amount:.2f}",
+                "currency": preview.currency,
+                "available_cash": f"{preview.available_cash:.2f}",
+                "cash_after_release": f"{preview.cash_after_release:.2f}",
+                "would_be_negative": preview.would_be_negative,
+                "warning": preview.warning,
+            },
+            headers={"Cache-Control": "no-store"},
+        )
+
+
 class _ExpenseActionView(APIView):
     """Base des actions sur une dépense : l'objet est cherché dans le club
     actif (404 sinon, jamais 403)."""

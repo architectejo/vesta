@@ -53,9 +53,17 @@ def _active_membership(request):
 class AvailabilityView(APIView):
     permission_classes = _GATE + [IsActiveClubMember]
 
+    @staticmethod
+    def _payload(membership):
+        reason = services.market_ineligibility_reason(membership)
+        return {
+            "is_on_transfer_market": membership.is_on_transfer_market and reason is None,
+            "can_join_market": reason is None,
+            "unavailable_reason": reason,
+        }
+
     def get(self, request):
-        membership = _active_membership(request)
-        return Response({"is_on_transfer_market": membership.is_on_transfer_market})
+        return Response(self._payload(_active_membership(request)))
 
     def patch(self, request):
         membership = _active_membership(request)
@@ -67,7 +75,7 @@ class AvailabilityView(APIView):
             )
         except services.MercatoError as exc:
             return _error(exc)
-        return Response({"is_on_transfer_market": membership.is_on_transfer_market})
+        return Response(self._payload(membership))
 
 
 # ---------------------------------------------------------------------------
@@ -120,6 +128,8 @@ class MarketListView(APIView):
             .select_related("user", "club")
             .annotate(avg_rating=Avg("evaluations__overall_score"))
         )
+
+        queryset = services.exclude_ineligible_players(queryset)
 
         position = request.query_params.get("position")
         if position:
@@ -198,9 +208,8 @@ class PublicPlayerDetailView(APIView):
     def get(self, request, membership_id: int):
         club = get_active_club()
         membership = Membership.all_objects.select_related("user", "club").filter(pk=membership_id).first()
-        if membership is None:
-            return Response({"detail": "Ce joueur n'existe pas."}, status=status.HTTP_404_NOT_FOUND)
-        if not membership.is_on_transfer_market and membership.club_id != club.id:
+        # Réponse identique dans tous les cas de refus : aucune fuite d'existence.
+        if membership is None or not services.is_public_profile_visible(membership, viewer_club=club):
             return Response({"detail": "Ce joueur n'existe pas."}, status=status.HTTP_404_NOT_FOUND)
         return Response(ser.serialize_public_player(membership, request=request))
 

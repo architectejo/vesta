@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { signInForTest } from "../test/session";
 import { useOfflineActionQueue } from "./useOfflineActionQueue";
 
 function setOnline(value: boolean): void {
@@ -9,6 +10,7 @@ function setOnline(value: boolean): void {
 describe("useOfflineActionQueue", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    signInForTest();
     setOnline(true);
   });
   afterEach(() => {
@@ -60,6 +62,6 @@ describe("useOfflineActionQueue", () => {
     });
 
     await waitFor(() => expect(result.current.pendingCount).toBe(0));
-    expect(onRejected).toHaveBeenCalledWith({ id: 3 }, "Ne peut pas jouer : en dette.");
+    expect(onRejected).toHaveBeenCalledWith({ id: 3 }, "Ne peut pas jouer : en dette.", { userId: 1, clubId: 1 });
   });
 });

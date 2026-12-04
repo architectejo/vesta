@@ -55,6 +55,8 @@ export interface Assembly {
   scheduled_time: string;
   location: string;
   status: AssemblyStatus;
+  /** Date passée (à partir du lendemain, fuseau du club) : calculé par l'API. */
+  is_past: boolean;
   created_at: string;
   agenda_items: AgendaItem[];
   decisions: Decision[];

@@ -118,6 +118,16 @@ class AuditLogListSerializer(AuditLogSerializer):
         return obj.action_type in ALERT_ACTION_TYPES
 
 
+def _without_excuse_reason(entry: AuditLog, data):
+    """Le motif d'une absence excusée (« blessé ») n'est pas servi au
+    Superuser (10.2 n° 137, 10.3 n° 198). Masqué à la lecture : l'entrée
+    enregistrée reste intacte (journal en ajout seul)."""
+
+    if not (entry.action_type or "").startswith("sport.attendance") or not isinstance(data, dict):
+        return data
+    return {key: "" if key in ("reason_code", "excused_reason") else value for key, value in data.items()}
+
+
 class AuditLogDetailSerializer(AuditLogListSerializer):
     """Modale « Entree du journal » (§4.6). Pour une entree ``medical.*``,
     ``before``/``after`` ne sont jamais renvoyes (10.2 n137, position
@@ -155,7 +165,7 @@ class AuditLogDetailSerializer(AuditLogListSerializer):
         return is_medical_entry(obj)
 
     def get_before(self, obj: AuditLog):
-        return None if is_medical_entry(obj) else obj.before
+        return None if is_medical_entry(obj) else _without_excuse_reason(obj, obj.before)
 
     def get_after(self, obj: AuditLog):
-        return None if is_medical_entry(obj) else obj.after
+        return None if is_medical_entry(obj) else _without_excuse_reason(obj, obj.after)

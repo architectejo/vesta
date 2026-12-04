@@ -225,6 +225,9 @@ __all__ = [
     "mark_overdue_expenses_unjustified",
     "is_expense_overdue",
     "get_available_cash",
+    "ExpenseReleasePreview",
+    "get_expense_release_preview",
+    "format_amount",
     # Assistance sociale (tache 2.2)
     "SocialAssistanceEligibility",
     "SocialAssistancePreview",
@@ -413,6 +416,21 @@ def _money_str(value: Optional[Decimal]) -> Optional[str]:
     if value is None:
         return None
     return str(Decimal(value).quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP))
+
+
+def format_amount(amount: Decimal, currency: str) -> str:
+    """Montant affiche dans une phrase : « 30 USD », « 12,50 USD »,
+    « 1 250 USD », « -10 USD » -- meme format que l'interface
+    (``frontend/src/routes/treasury/money.ts`` ``formatAmount`` : decimales
+    masquees si nulles, espace des milliers, virgule decimale, code de la
+    devise du club). Arrondi a 2 decimales (ROUND_HALF_UP)."""
+
+    value = Decimal(amount).quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)
+    integer_part, _, cents = f"{abs(value):.2f}".partition(".")
+    grouped = f"{int(integer_part):,}".replace(",", " ")
+    text = grouped if cents == "00" else f"{grouped},{cents}"
+    sign = "-" if value < 0 else ""
+    return f"{sign}{text} {currency}"
 
 
 def _save(instance) -> None:
@@ -1053,6 +1071,17 @@ class BalanceSummary:
     is_in_good_standing: bool
     reason: str
     currency: str
+    #: Meme raison, adressee au joueur lui-meme (decision du client du
+    #: 04/12/2026) : « Vous êtes en dette : 30 USD à régulariser. » /
+    #: « Vous êtes en ordre. ». ``reason`` (3e personne) reste la formulation
+    #: lue par un tiers (bureau, Caisse Terrain Express, apercus).
+    own_reason: str = ""
+
+    def reason_for(self, *, is_self: bool) -> str:
+        """Raison a afficher selon le lecteur : le joueur lui-meme
+        (2e personne) ou un tiers (3e personne)."""
+
+        return (self.own_reason or self.reason) if is_self else self.reason
 
 
 def get_balance_summary(membership: Membership, at_date: Optional[date] = None) -> BalanceSummary:
@@ -1070,13 +1099,9 @@ def _membership_summary(membership: Membership, balance: Decimal, currency: str)
     if not summary.is_in_good_standing and membership.status == Membership.Status.PENDING:
         # CDC 4.3 : le joueur « En attente » paie d'abord son adhesion ; il
         # n'est jamais presente « En dette » (CDC 4.1, diagramme des statuts).
-        return BalanceSummary(
-            summary.balance,
-            summary.amount_due,
-            False,
-            f"Adhésion en attente : {summary.amount_due:.2f} {summary.currency} à régler.",
-            summary.currency,
-        )
+        # Formulation impersonnelle, valable pour le joueur comme pour un tiers.
+        pending = f"Adhésion en attente : {format_amount(summary.amount_due, summary.currency)} à régler."
+        return BalanceSummary(summary.balance, summary.amount_due, False, pending, summary.currency, pending)
     return summary
 
 
@@ -1099,13 +1124,17 @@ def _summary_from_balance(balance: Decimal, currency: str) -> BalanceSummary:
 
     balance, amount_due = _standing_from_balance(balance)
     if amount_due == 0:
-        return BalanceSummary(balance, Decimal("0.00"), True, "Le joueur est en ordre.", currency)
+        return BalanceSummary(
+            balance, Decimal("0.00"), True, "Le joueur est en ordre.", currency, "Vous êtes en ordre."
+        )
+    amount = format_amount(amount_due, currency)
     return BalanceSummary(
         balance,
         amount_due,
         False,
-        f"Le joueur est en dette : {amount_due:.2f} {currency} à régulariser.",
+        f"Le joueur est en dette : {amount} à régulariser.",
         currency,
+        f"Vous êtes en dette : {amount} à régulariser.",
     )
 
 
@@ -4841,7 +4870,7 @@ def _require_beneficiary_in_good_standing(membership: Optional[Membership], cate
         currency = get_club_currency(membership.club)
         raise TreasuryValidationError(
             f"La catégorie « {category.name} » est réservée aux membres en ordre : "
-            f"{_membership_name(membership)} est en dette ({amount_due:.2f} {currency} à régulariser)."
+            f"{_membership_name(membership)} est en dette ({format_amount(amount_due, currency)} à régulariser)."
         )
 
 
@@ -5368,6 +5397,65 @@ def get_available_cash(club) -> Decimal:
     return (total or Decimal("0.00")).quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)
 
 
+@dataclass(frozen=True)
+class ExpenseReleasePreview:
+    """Impact d'une liberation sur la caisse disponible, affiche dans la
+    modale de confirmation (decision du client du 04/12/2026) : avertir
+    quand la caisse deviendrait negative, SANS bloquer la liberation."""
+
+    expense_id: int
+    amount: Decimal
+    currency: str
+    available_cash: Decimal
+    cash_after_release: Decimal
+    would_be_negative: bool
+    warning: Optional[str]
+
+
+def get_expense_release_preview(
+    *, expense: Expense, requested_by, today: Optional[date] = None
+) -> ExpenseReleasePreview:
+    """Caisse disponible avant et apres la liberation d'une depense « En
+    attente » (CDC 4.5 : caisse disponible = encaissements - depenses
+    liberees, :func:`get_available_cash`). Reserve aux roles qui liberent
+    (President, Vice-president ; la derogation est un sous-cas du
+    President). Purement informatif : aucune ecriture, aucun blocage --
+    :func:`release_expense` et :func:`release_expense_with_derogation` ne
+    consultent pas ce resultat."""
+
+    club = expense.club
+    _require_service_club(club)
+    _require_roles(
+        requested_by,
+        club,
+        EXPENSE_VALIDATORS,
+        "Seuls le Président et le Vice-président peuvent libérer une dépense.",
+    )
+    stored = Expense.all_objects.get(pk=expense.pk, club=club)
+    if stored.status != Expense.Status.PENDING:
+        raise TreasuryValidationError("Cette dépense n'est plus en attente : elle ne peut pas être libérée.")
+    available = get_available_cash(club)
+    amount = Decimal(stored.amount).quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)
+    after = (available - amount).quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)
+    negative = after < 0
+    warning = None
+    if negative:
+        warning = (
+            f"Attention : la caisse disponible est de {format_amount(available, stored.currency)}. "
+            f"Après cette libération, elle sera de {format_amount(after, stored.currency)}. "
+            "Vous pouvez tout de même libérer la dépense."
+        )
+    return ExpenseReleasePreview(
+        expense_id=stored.pk,
+        amount=amount,
+        currency=stored.currency,
+        available_cash=available,
+        cash_after_release=after,
+        would_be_negative=negative,
+        warning=warning,
+    )
+
+
 # --- Indicateurs du tableau de bord (CDC 4.4.6) ----------------------------
 #
 # Formules (provisoires pour le taux de recouvrement, point ouvert connu) :
@@ -5726,12 +5814,12 @@ def get_social_assistance_eligibility(
     elif eligible:
         reason = (
             "Le joueur était en ordre à la date de l'événement mais est toujours en dette aujourd'hui : "
-            f"{amount_to_regularize:.2f} {currency} à régulariser avant toute approbation."
+            f"{format_amount(amount_to_regularize, currency)} à régulariser avant toute approbation."
         )
     else:
         reason = (
             "Le joueur n'était pas en ordre à la date de l'événement : "
-            f"{amount_to_regularize:.2f} {currency} à régulariser pour devenir éligible."
+            f"{format_amount(amount_to_regularize, currency)} à régulariser pour devenir éligible."
         )
     return SocialAssistanceEligibility(
         eligible=eligible,

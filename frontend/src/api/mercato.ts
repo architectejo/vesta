@@ -38,12 +38,19 @@ export interface ListMarketParams {
   search?: string;
 }
 
+export interface Availability {
+  is_on_transfer_market: boolean;
+  /** Faux pour un mineur ou sans date de naissance (décidé par l'API). */
+  can_join_market: boolean;
+  unavailable_reason: string | null;
+}
+
 export function getAvailability() {
-  return apiGet<{ is_on_transfer_market: boolean }>("/mercato/availability/");
+  return apiGet<Availability>("/mercato/availability/");
 }
 
 export function setAvailability(isOnMarket: boolean) {
-  return apiPatch<{ is_on_transfer_market: boolean }>("/mercato/availability/", {
+  return apiPatch<Availability>("/mercato/availability/", {
     is_on_transfer_market: isOnMarket,
   });
 }

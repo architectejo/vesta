@@ -33,7 +33,7 @@ export type AssemblyCardStatus = "convened" | "cancelled" | "pv_to_sign" | "clos
 /** État affiché sur la carte : dérivé des seules données déjà calculées par l'API (jamais un calcul métier). */
 export function assemblyCardStatus(assembly: Assembly): AssemblyCardStatus {
   if (assembly.status === "cancelled") return "cancelled";
-  if (assembly.status === "scheduled") return "convened";
+  if (assembly.status === "scheduled" && !assembly.is_past) return "convened";
   if (assembly.minutes?.is_complete) return "closed";
   return "pv_to_sign";
 }

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/client";
-import type { Expense, ExpenseSummary, TreasuryCapabilities } from "../../api/treasury";
+import type { Expense, ExpenseReleasePreview, ExpenseSummary, TreasuryCapabilities } from "../../api/treasury";
 import { ToastProvider } from "../../design-system";
 import { ExpenseDetailModal } from "./ExpenseDetailModal";
 
@@ -14,6 +14,7 @@ vi.mock("../../api/treasury", async () => {
     ...actual,
     getExpense: vi.fn(),
     getExpenseSummary: vi.fn(),
+    getExpenseReleasePreview: vi.fn(),
     refuseExpense: vi.fn(),
     releaseExpense: vi.fn(),
     releaseExpenseWithDerogation: vi.fn(),
@@ -24,6 +25,7 @@ vi.mock("../../api/treasury", async () => {
 
 import {
   getExpense,
+  getExpenseReleasePreview,
   getExpenseSummary,
   refuseExpense,
   releaseExpense,
@@ -88,6 +90,32 @@ function makeSummary(overrides: Partial<ExpenseSummary> = {}): ExpenseSummary {
     currency: "USD",
     ...overrides,
   };
+}
+
+const NEGATIVE_CASH_WARNING =
+  "Attention : la caisse disponible est de 20 USD. Après cette libération, elle sera de -10 USD. " +
+  "Vous pouvez tout de même libérer la dépense.";
+
+function makePreview(overrides: Partial<ExpenseReleasePreview> = {}): ExpenseReleasePreview {
+  return {
+    expense_id: 1,
+    amount: "30.00",
+    currency: "USD",
+    available_cash: "100.00",
+    cash_after_release: "70.00",
+    would_be_negative: false,
+    warning: null,
+    ...overrides,
+  };
+}
+
+function negativePreview(): ExpenseReleasePreview {
+  return makePreview({
+    available_cash: "20.00",
+    cash_after_release: "-10.00",
+    would_be_negative: true,
+    warning: NEGATIVE_CASH_WARNING,
+  });
 }
 
 function renderModal(capabilities: TreasuryCapabilities, expenseId: number | null = 1) {
@@ -247,5 +275,70 @@ describe("ExpenseDetailModal", () => {
     await user.click(await screen.findByRole("button", { name: "Libérer la dépense" }));
 
     expect(await screen.findByText("Cette dépense a déjà été libérée.")).toBeInTheDocument();
+  });
+
+  it("avertit dans la modale de confirmation quand la caisse deviendrait négative, sans bloquer", async () => {
+    vi.mocked(getExpense).mockResolvedValue(makeExpense());
+    vi.mocked(getExpenseSummary).mockResolvedValue(makeSummary());
+    vi.mocked(getExpenseReleasePreview).mockResolvedValue(negativePreview());
+    vi.mocked(releaseExpense).mockResolvedValue(makeExpense({ status: "released" }));
+    const user = userEvent.setup();
+    renderModal(makeCapabilities({ can_validate_expenses: true }));
+
+    // Rien n'est demandé tant que la confirmation n'est pas ouverte.
+    await screen.findByRole("button", { name: "Valider et libérer" });
+    expect(getExpenseReleasePreview).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Valider et libérer" }));
+    const confirmDialog = await screen.findByRole("dialog", { name: /Libérer cette dépense de/ });
+    expect(await within(confirmDialog).findByText(NEGATIVE_CASH_WARNING)).toBeInTheDocument();
+    expect(getExpenseReleasePreview).toHaveBeenCalledWith(1);
+
+    const confirm = within(confirmDialog).getByRole("button", { name: "Libérer la dépense" });
+    expect(confirm).toBeEnabled();
+    await user.click(confirm);
+    await waitFor(() => expect(releaseExpense).toHaveBeenCalledWith(1));
+  });
+
+  it("n'affiche aucun avertissement quand la caisse reste positive", async () => {
+    vi.mocked(getExpense).mockResolvedValue(makeExpense());
+    vi.mocked(getExpenseSummary).mockResolvedValue(makeSummary());
+    vi.mocked(getExpenseReleasePreview).mockResolvedValue(makePreview());
+    const user = userEvent.setup();
+    renderModal(makeCapabilities({ can_validate_expenses: true }));
+
+    await user.click(await screen.findByRole("button", { name: "Valider et libérer" }));
+    await screen.findByRole("dialog", { name: /Libérer cette dépense de/ });
+    await waitFor(() => expect(getExpenseReleasePreview).toHaveBeenCalledWith(1));
+    expect(screen.queryByText(/la caisse disponible est de/)).not.toBeInTheDocument();
+  });
+
+  it("avertit aussi avant une libération par dérogation, sans bloquer", async () => {
+    vi.mocked(getExpense).mockResolvedValue(makeExpense());
+    vi.mocked(getExpenseSummary).mockResolvedValue(makeSummary({ can_release: false, blocking_expense_ids: [9] }));
+    vi.mocked(getExpenseReleasePreview).mockResolvedValue(negativePreview());
+    vi.mocked(releaseExpenseWithDerogation).mockResolvedValue(makeExpense({ status: "released" }));
+    const user = userEvent.setup();
+    renderModal(makeCapabilities({ can_validate_expenses: true, can_derogate: true }));
+
+    await user.click(await screen.findByRole("button", { name: "Libérer par dérogation" }));
+    const reasonDialog = await screen.findByRole("dialog", { name: "Libérer par dérogation" });
+    await user.type(within(reasonDialog).getByLabelText("Motif de la dérogation"), "Urgence médicale");
+    await user.click(within(reasonDialog).getByRole("button", { name: "Continuer" }));
+
+    const confirmDialog = await screen.findByRole("dialog", { name: /par dérogation \?/ });
+    expect(await within(confirmDialog).findByText(NEGATIVE_CASH_WARNING)).toBeInTheDocument();
+    await user.click(within(confirmDialog).getByRole("button", { name: "Confirmer la dérogation" }));
+    await waitFor(() => expect(releaseExpenseWithDerogation).toHaveBeenCalledWith(1, "Urgence médicale"));
+  });
+
+  it("ne demande jamais l'aperçu de caisse pour un rôle qui ne libère pas", async () => {
+    vi.mocked(getExpense).mockResolvedValue(makeExpense());
+    vi.mocked(getExpenseSummary).mockResolvedValue(makeSummary());
+    renderModal(makeCapabilities({ can_submit_expenses: true }));
+
+    await screen.findByRole("dialog");
+    expect(screen.queryByRole("button", { name: "Valider et libérer" })).not.toBeInTheDocument();
+    expect(getExpenseReleasePreview).not.toHaveBeenCalled();
   });
 });

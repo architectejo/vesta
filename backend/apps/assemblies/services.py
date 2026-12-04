@@ -47,6 +47,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
@@ -71,6 +72,8 @@ __all__ = [
     "AssemblyLockedError",
     "QuorumResult",
     "get_club_today",
+    "is_past_assembly",
+    "filter_assemblies_by_tab",
     "convene_assembly",
     "get_active_membership_count",
     "get_quorum",
@@ -135,6 +138,36 @@ def get_club_today(club, *, now: Optional[datetime] = None) -> date:
     """Date du jour dans le fuseau du club (CDC 4.15)."""
 
     return _club_today(club, now=now)
+
+
+# ---------------------------------------------------------------------------
+# Classement « À venir » / « Passées » (décision client du 04/12/2026)
+#
+# Affichage seulement : le statut de l'AG, le quorum, les présences et le PV
+# ne sont pas modifiés par le passage de la date.
+# ---------------------------------------------------------------------------
+
+
+def is_past_assembly(assembly: Assembly, *, now: Optional[datetime] = None) -> bool:
+    """Vrai à partir du lendemain de la date de l'AG (fuseau du club)."""
+
+    return assembly.scheduled_date < _club_today(assembly.club, now=now)
+
+
+def filter_assemblies_by_tab(queryset, *, club, tab: Optional[str], now: Optional[datetime] = None):
+    """``scheduled`` : convoquées dont la date n'est pas passée. ``held`` :
+    tenues, annulées, et convoquées dont la date est passée, avec ou sans PV.
+    Toute autre valeur laisse la liste entière."""
+
+    if tab not in ("scheduled", "held"):
+        return queryset
+    today = _club_today(club, now=now)
+    if tab == "scheduled":
+        return queryset.filter(status=Assembly.Status.SCHEDULED, scheduled_date__gte=today)
+    return queryset.filter(
+        Q(status__in=[Assembly.Status.HELD, Assembly.Status.CANCELLED])
+        | Q(status=Assembly.Status.SCHEDULED, scheduled_date__lt=today)
+    )
 
 
 # ---------------------------------------------------------------------------

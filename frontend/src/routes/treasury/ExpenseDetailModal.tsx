@@ -6,6 +6,7 @@ import { getMyProfile } from "../../api/clubs";
 import { listMovements } from "../../api/logistics";
 import {
   getExpense,
+  getExpenseReleasePreview,
   getExpenseSummary,
   refuseExpense,
   releaseExpense,
@@ -94,6 +95,19 @@ export function ExpenseDetailModal({ expenseId, capabilities, onClose, onChanged
     queryFn: () => getExpenseSummary(),
     enabled: open && expense?.status === "pending",
   });
+
+  // Caisse disponible avant/après libération (décision du client du
+  // 04/12/2026) : calcul de l'API, chargé à l'ouverture de la modale de
+  // confirmation, uniquement pour les rôles qui libèrent. Avertit sans
+  // jamais bloquer le bouton de confirmation.
+  const releasePreviewQuery = useQuery({
+    queryKey: [...EXPENSE_QUERY_KEY_PREFIX, expenseId, "release-preview"],
+    queryFn: () => getExpenseReleasePreview(expenseId as number),
+    enabled: confirmAction !== null && capabilities.can_validate_expenses && expense?.status === "pending",
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const cashWarning = confirmAction !== null ? releasePreviewQuery.data?.warning ?? null : null;
 
   // Section « Matériel acheté » (fiche `logistique.md` §5.1) : lecture seule,
   // visible pour le Président, le Vice-président et le Trésorier (accès en
@@ -433,6 +447,11 @@ export function ExpenseDetailModal({ expenseId, capabilities, onClose, onChanged
         description={
           <>
             {expense ? <p className="mb-2 text-text">Bénéficiaire : {expense.beneficiary_name}</p> : null}
+            {cashWarning ? (
+              <div className="mb-2">
+                <Banner variant="warning">{cashWarning}</Banner>
+              </div>
+            ) : null}
             <p>
               {confirmAction === "derogation"
                 ? "La dérogation sera enregistrée avec votre nom et le motif indiqué dans le journal d'activité."

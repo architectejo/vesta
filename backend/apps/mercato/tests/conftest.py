@@ -25,7 +25,8 @@ def client_for(user) -> APIClient:
 
 
 def make_member(club, *, roles=(), status=Membership.Status.ACTIVE, **kwargs):
-    user = UserFactory()
+    # Majeur par défaut : le marché exclut les mineurs et les dates absentes.
+    user = UserFactory(birth_date=datetime.date(1990, 1, 15))
     membership = MembershipFactory(club=club, user=user, status=status, **kwargs)
     for role in roles:
         MembershipRoleFactory(membership=membership, club=club, role=role, appointed_at=timezone.now())

@@ -19,7 +19,7 @@ Sections en cartes :
 1. **Identité** — Avatar 72 px, nom (20 px/600), « {poste} · n° {numéro} » (texte « Poste non renseigné » / « Sans numéro » si vide), rôles en puces neutres (« Président », « Capitaine »…), `StatusBadge` financier + badges superposés (Suspendu, Blessé). Mention sous poste et numéro : « Poste et numéro sont attribués par le Coach. »
 2. **Situation financière** (4.1, 4.6)
    - Ligne principale : « Solde » {montant signé} (20 px, tabular-nums) + `StatusBadge` (« En ordre » / « En dette · {montant} »).
-   - Aide si en dette : « Réglez {montant} pour être à nouveau en ordre et pouvoir être composé. »
+   - Sous la ligne principale, le message de situation renvoyé par l'API, à la **2e personne** puisque le joueur lit sa propre situation (10.3 n° 196, décision du 04/12/2026) : « Vous êtes en ordre. » ou « Vous êtes en dette : {montant} à régulariser. » (ex. « Vous êtes en dette : 30 USD à régulariser. »). Les écrans d'un tiers autorisé (trésorerie, bureau) gardent la 3e personne « Le joueur est en dette : {montant} à régulariser. » ; le Coach ne voit rien de la dette.
    - Action principale de la carte : « Contribuer » (ouvre le lien de paiement du club, nouvel onglet). Action secondaire : « J'ai payé ». Si aucun lien n'est configuré : bouton masqué et texte « Le club n'a pas encore configuré de lien de paiement. Réglez auprès du trésorier. »
    - Sous-section « Prochaines échéances » : 3 prochaines (mois, type, montant, date d'échéance).
    - Sous-section « Derniers paiements » : 20 derniers (3.3) — date, type, montant, `StatusBadge` (« Validé », « À valider », « Annulé »). « Voir plus ». Clic → modale « Détail du paiement ».

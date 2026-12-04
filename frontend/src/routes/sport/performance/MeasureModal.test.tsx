@@ -7,6 +7,7 @@ import { ApiError } from "../../../api/client";
 import type { BulkPerformanceInput, PerformanceTest } from "../../../api/performance";
 import type { SessionDetail } from "../../../api/sport";
 import { ToastProvider } from "../../../design-system";
+import { signInForTest } from "../../../test/session";
 import { MeasureModal } from "./MeasureModal";
 import { PendingMeasures } from "./PendingMeasures";
 import { MEASURE_QUEUE_KEY, REFUSED_MEASURES_KEY, useMeasureOutbox } from "./useMeasureOutbox";
@@ -103,6 +104,8 @@ beforeEach(() => {
   frames = [];
   frameTime = 0;
   window.localStorage.clear();
+  // La file hors connexion et les refus sont rattachés au compte connecté.
+  signInForTest();
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
     frames.push(callback);
     return frames.length;

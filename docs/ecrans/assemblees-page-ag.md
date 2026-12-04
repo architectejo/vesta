@@ -41,8 +41,8 @@ Les droits sont renvoyés par l'API avec chaque AG (`can_edit`, `can_sign`, etc.
 
 **En-tête** : titre « Assemblées générales » ; contexte « {nom du club} · Saison {saison} ». Action principale (Président, VP, Secrétaire — révision 11/10) : « Convoquer une AG ». Menu « … » (Président, VP) : « Seuil de quorum » → modale §4.5.
 
-1. **À venir** — cartes (4.15) : date longue et heure, type (« Ordinaire » / « Extraordinaire »), lieu, `StatusBadge` « Convoquée », nombre de points à l'ordre du jour. Clic → modale « Assemblée générale ».
-2. **Passées** — 5 dernières cartes (3.3), « Voir plus » : date, type, badge « PV à signer » ou « Clôturée », décisions clés (2 premières, une ligne chacune). Clic → même modale.
+1. **À venir** — AG convoquées dont la date est aujourd'hui ou plus tard (fuseau du club). Cartes (4.15) : date longue et heure, type (« Ordinaire » / « Extraordinaire »), lieu, `StatusBadge` « Convoquée », nombre de points à l'ordre du jour. Clic → modale « Assemblée générale ».
+2. **Passées** — AG tenues, annulées, et AG convoquées **dès le lendemain de leur date** (fuseau du club), PV généré ou non (10.3 n° 195, décision du 04/12/2026 ; tri calculé par l'API, le statut enregistré ne change pas). 5 dernières cartes (3.3), « Voir plus » : date, type, badge « Annulée », « Clôturée » (PV complet) ou, sinon, « PV à signer » (y compris pour une AG passée sans PV), décisions clés (2 premières, une ligne chacune). Clic → même modale, qui affiche le même badge.
 
 Footer.
 
@@ -180,7 +180,7 @@ Succès (révision 29/09, toasts) : « Assemblée convoquée. Les joueurs ont é
 - (révision 29/09) **Proposition — notification de signature attendue** : absente du tableau 4.17 ; proposée en §4.7 pour que le second signataire soit prévenu. À valider (circuit 9.4 si refusée : la modale reste accessible depuis la page).
 - (révision 11/10) **Point ouvert — périmètre de « préparer l'AG » pour le Secrétaire** : position provisoire = convoquer (assistant complet) seulement ; pointage des présences, saisie des votes et rédaction du PV proposés (tableau §2). Signature du PV et seuil de quorum exclus dans tous les cas. À trancher par le client, puis à inscrire au CDC 2.4 et 4.15.
 - (révision 11/10) **Point ouvert — lien avec l'archive** : les PV d'AG signés ne sont pas copiés dans `club-archives.md` (voir son §8 point 11).
-- (révision 29/09) **Proposition — libellé « PV à rédiger »** : une AG passée sans PV rédigé affiche aujourd'hui « PV à signer », ce qui est inexact. Proposition : badge orange « PV à rédiger » (à ajouter au tableau 2.5 de `design-system.md`, ligne AG). À valider.
+- (révision 29/09) **Proposition — libellé « PV à rédiger »** : une AG passée sans PV rédigé affiche aujourd'hui « PV à signer », ce qui est inexact. Proposition : badge orange « PV à rédiger » (à ajouter au tableau 2.5 de `design-system.md`, ligne AG). **Close le 04/12/2026** : le client a confirmé « PV à signer » (10.3 n° 195).
 
 ## 8. Textes ajoutés (révision 29/09)
 

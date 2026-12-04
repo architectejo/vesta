@@ -42,6 +42,10 @@ export interface EventCommon {
   /** Fin du déverrouillage en cours (re-verrouillage automatique), sinon null. */
   unlock_expires_at: string | null;
   can_relock: boolean;
+  /** Vrai pour le Superuser en session de support sur un événement verrouillé. */
+  can_unlock?: boolean;
+  /** Fuseau IANA du club de l'événement. */
+  club_timezone?: string;
 }
 
 export type AttendanceStatus = "present" | "late_absent" | "absent" | "excused_absent";

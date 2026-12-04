@@ -6,6 +6,7 @@ import {
   type BulkPerformanceItem,
   type BulkPerformanceResponse,
 } from "../../../api/performance";
+import { getCurrentOwner, isSameOwner, type QueueOwner } from "../../../hooks/offlineQueueOwner";
 import { useOfflineActionQueue } from "../../../hooks/useOfflineActionQueue";
 import type { PendingMeasureBatch, RefusedMeasure } from "./measureTypes";
 
@@ -34,11 +35,17 @@ function writeRefused(entries: RefusedMeasure[]): void {
   }
 }
 
-function toRefused(batch: PendingMeasureBatch, item: BulkPerformanceItem, message: string): RefusedMeasure {
+function toRefused(
+  batch: PendingMeasureBatch,
+  item: BulkPerformanceItem,
+  message: string,
+  owner: QueueOwner | null,
+): RefusedMeasure {
   const id = item.client_uuid ?? crypto.randomUUID();
   const meta = batch.meta[item.client_uuid ?? ""];
   return {
     id,
+    owner,
     eventId: batch.eventId,
     testId: batch.body.test_id,
     testName: batch.testName,
@@ -61,8 +68,12 @@ function toRefused(batch: PendingMeasureBatch, item: BulkPerformanceItem, messag
  */
 export function useMeasureOutbox() {
   const queryClient = useQueryClient();
-  const [refused, setRefused] = useState<RefusedMeasure[]>(() => readRefused());
-  const refusedRef = useRef(refused);
+  const [allRefused, setRefused] = useState<RefusedMeasure[]>(() => readRefused());
+  const refusedRef = useRef(allRefused);
+  // Chacun ne voit et ne renvoie que ses propres mesures refusées ; celles des
+  // autres comptes de ce téléphone sont conservées telles quelles.
+  const owner = getCurrentOwner();
+  const refused = allRefused.filter((entry) => isSameOwner(entry.owner, owner));
 
   const persistRefused = useCallback((next: RefusedMeasure[]) => {
     refusedRef.current = next;
@@ -88,7 +99,7 @@ export function useMeasureOutbox() {
 
   /** Range les refus par joueur d'une réponse de l'API dans la liste locale. */
   const absorb = useCallback(
-    (batch: PendingMeasureBatch, response: BulkPerformanceResponse) => {
+    (batch: PendingMeasureBatch, response: BulkPerformanceResponse, author: QueueOwner | null) => {
       const entries: RefusedMeasure[] = [];
       batch.body.items.forEach((item, index) => {
         const candidate = response.results[index];
@@ -96,7 +107,7 @@ export function useMeasureOutbox() {
           candidate && candidate.membership_id === item.membership_id
             ? candidate
             : response.results.find((r) => r.membership_id === item.membership_id && r.outcome === "refused");
-        if (result?.outcome === "refused") entries.push(toRefused(batch, item, result.message));
+        if (result?.outcome === "refused") entries.push(toRefused(batch, item, result.message, author));
       });
       if (entries.length > 0) addRefused(entries);
       refresh(batch.eventId);
@@ -107,12 +118,13 @@ export function useMeasureOutbox() {
   const queue = useOfflineActionQueue<PendingMeasureBatch>({
     storageKey: MEASURE_QUEUE_KEY,
     processItem: async (batch) => {
+      const author = getCurrentOwner();
       const response = await bulkPerformanceResults(batch.eventId, batch.body);
-      absorb(batch, response);
+      absorb(batch, response, author);
     },
     // Refus du lot entier (droit retiré, test archivé…) : on garde chaque mesure localement.
-    onRejected: (batch, message) => {
-      addRefused(batch.body.items.map((item) => toRefused(batch, item, message)));
+    onRejected: (batch, message, author) => {
+      addRefused(batch.body.items.map((item) => toRefused(batch, item, message, author)));
       refresh(batch.eventId);
     },
   });
@@ -124,9 +136,10 @@ export function useMeasureOutbox() {
         enqueue(batch);
         return { kind: "queued" };
       }
+      const author = getCurrentOwner();
       try {
         const response = await bulkPerformanceResults(batch.eventId, batch.body);
-        absorb(batch, response);
+        absorb(batch, response, author);
         return { kind: "sent", response };
       } catch (error) {
         if (error instanceof ApiError && error.status === 0) {
@@ -142,7 +155,7 @@ export function useMeasureOutbox() {
   const retryRefused = useCallback(
     (id: string) => {
       const entry = refusedRef.current.find((candidate) => candidate.id === id);
-      if (!entry) return;
+      if (!entry || !isSameOwner(entry.owner, getCurrentOwner())) return;
       persistRefused(refusedRef.current.filter((candidate) => candidate.id !== id));
       enqueue({
         eventId: entry.eventId,

@@ -26,6 +26,7 @@ function makeAssembly(overrides: Partial<Assembly> = {}): Assembly {
     scheduled_time: "18:30:00",
     location: "Salle du club",
     status: "scheduled",
+    is_past: false,
     created_at: "2026-09-01T00:00:00Z",
     agenda_items: [],
     decisions: [],

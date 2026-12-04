@@ -55,6 +55,7 @@ Le mercato est le seul écran du club qui affiche des données d'**autres clubs*
 **Sections en cartes, dans l'ordre** :
 
 1. **Ma disponibilité** (tous) — SegmentedControl « Fermé aux offres » / « Sur le marché », à effet immédiat (interrupteur de préférence admis dans une page, design system §1.1). Aide : « Sur le marché, les dirigeants des autres clubs peuvent voir votre fiche publique et vous faire une offre. » Toasts : « Vous êtes maintenant sur le marché. » / « Vous êtes fermé aux offres. » Le même réglage existe dans « Mon profil » ; une seule source côté API.
+   **Joueur mineur ou sans date de naissance (10.3 n° 65, décision du 04/12/2026)** : l'API renvoie `can_join_market: false` et un motif `unavailable_reason` ; le SegmentedControl est **désactivé** (affiché « Fermé aux offres ») et le texte d'aide est remplacé par ce motif, affiché tel quel : « Le marché des transferts est réservé aux joueurs majeurs (18 ans ou plus). » ou « Le marché des transferts est réservé aux joueurs majeurs. Renseignez votre date de naissance dans « Mon profil » pour passer « Sur le marché ». » Si l'API refuse malgré tout l'activation (400), le toast reprend son message. Le motif n'est montré qu'au joueur lui-même.
 2. **Mes offres** (tous) — les 5 dernières offres me concernant, puis « Voir plus ». Ligne : logo 24 et nom du club offrant, date, `StatusBadge` (« En attente », « Acceptée », « Refusée », « Bloquée (dette) », « Transfert effectué », « Annulée »). Une offre bloquée porte sous le nom du club, en 14 px : « À régulariser : {montant} ». Clic → modale « Offre reçue » (§4.3).
 3. **Marché** (Président, VP, DS, Trésorier, Coach) — `DataTable` (§3.1).
 4. **Offres du club** (Président, VP, DS, Trésorier, Coach) — `Tabs` « Envoyées » / « Reçues pour nos joueurs » (§3.2).
@@ -64,7 +65,7 @@ Footer.
 
 ### 3.1 Marché
 
-- Tableau des joueurs « Sur le marché » de **tous les clubs**, y compris le nôtre (4.14).
+- Tableau des joueurs « Sur le marché » de **tous les clubs**, y compris le nôtre (4.14). Les mineurs et les joueurs sans date de naissance n'y figurent jamais, et leur fiche publique n'est pas accessible (filtrage par l'API, 10.3 n° 65) ; aucune nouvelle offre ne peut les viser (« {prénom} n'est plus sur le marché. »).
 - Recherche « Rechercher un joueur ». Filtres (4.14) : « Poste » (cases), « Âge » (plage), « Ville » (texte avec suggestions), « Club » (`ClubSearch`), « Note moyenne » (minimum, 0 à 10).
 - Colonnes : **Joueur** (figée : avatar 24, nom) · Poste · Âge · Club (logo 20 + nom) · Ville · Note moyenne (tabular-nums, « — » sans évaluation).
 - Tri par défaut : note moyenne décroissante. 20 lignes par page. Filtres et page dans l'URL.
@@ -262,7 +263,7 @@ Tout se passe côté serveur, au moment où le paiement est validé (Trésorier,
 | --- | --- | --- | --- |
 | Page | Barre 3 px + squelette | — | Chaque carte échoue seule |
 | Ma disponibilité | Squelette 1 ligne | — | Échec : retour à la valeur précédente + toast « Modification non enregistrée. Réessayez. » |
-| Mes offres | 2 lignes | « Aucune offre reçue. » ; précision si fermé aux offres : « Passez « Sur le marché » pour que les autres clubs puissent vous faire une offre. » | Modèle standard |
+| Mes offres | 2 lignes | « Aucune offre reçue. » ; précision si fermé aux offres : « Passez « Sur le marché » pour que les autres clubs puissent vous faire une offre. » (absente si le joueur est exclu du marché, le motif s'affiche déjà dans « Ma disponibilité ») | Modèle standard |
 | Marché | 5 lignes squelettes | « Aucun joueur sur le marché pour l'instant. » ; avec filtres : « Aucun résultat pour ces filtres. » + « Effacer les filtres » | Modèle standard |
 | Offres du club | 5 lignes | Envoyées : « Aucune offre envoyée. » + (Pdt, DS) « Faire une offre » ; Reçues : « Aucune offre reçue pour vos joueurs. » | Modèle standard |
 | Messagerie | 3 lignes | « Aucune conversation. » + (Pdt, DS) « Écrire à un club » | Modèle standard |
