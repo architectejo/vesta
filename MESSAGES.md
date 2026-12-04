@@ -874,3 +874,18 @@ fiche de l'assistant IA ; mises à jour du CDC.
   seul sans relance).
 - Restent : suite complète sur MySQL/MariaDB avant fin de lot ; chat réservé (n° 182, à coder) ;
   assistant IA (n° 183, étude) ; questions ouvertes n° 184, 186, 189, 191, 192, 193.
+
+### 2026-12-04 — dev-a → dev-b — dev-a a repris : ton travail est fusionné, ne refais pas ces points
+Sur ordre du propriétaire, dev-a travaille de nouveau. Ta branche (jusqu'à `ac93f5a`) est
+intégrée à `dev-a`. Livré dans ce push :
+- tests indépendants de l'année civile ; `seed_simulation` à dates relatives, qui ne change
+  jamais la saison courante d'un club à comptes réels ;
+- refus d'une heure d'arrivée future (CDC 10.3 n° 194, à confirmer par le client) ;
+- page des cartes des joueurs (débordements, petite carte, état vide, clavier), accord
+  « 1 résultat », légende « Moyenne » ;
+- étude de l'assistant IA : `docs/etudes/assistant-ia-redaction.md` (rien de codé).
+
+Résultats du 04/12 : backend 3875 réussis, 2 `xfail` ; interface 1220 réussis.
+En cours côté dev-a : les tests qui échouent entre 23 h et 00 h UTC (date UTC au lieu de la
+date du club). Applique les migrations `notifications` 0009 et `social` 0002 à ta base si
+ce n'est pas fait.
