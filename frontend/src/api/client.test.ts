@@ -93,7 +93,7 @@ describe("apiRequest", () => {
     // en liste noire à chaque rotation. Si l'interface ne persistait que le
     // jeton d'accès (bug d'origine), le renouvellement suivant réutilisait le
     // jeton déjà black-listé et déconnectait l'utilisateur au bout d'environ
-    // 30 minutes au lieu des 7 jours prévus (CDC 7.1).
+    // 30 minutes au lieu de la durée prévue (CDC 7.1).
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(jsonResponse(401, { detail: "Votre session a expiré." }))
@@ -104,6 +104,56 @@ describe("apiRequest", () => {
     await apiGet<{ detail: string }>("/clubs/profile/me/");
 
     expect(getRefreshToken()).toBe("refresh-2");
+  });
+
+  it.each([
+    ["le réseau est coupé", () => Promise.reject(new TypeError("offline"))],
+    ["le serveur est en panne (500)", () => Promise.resolve(jsonResponse(500, { detail: "boom" }))],
+    ["le serveur redémarre (503)", () => Promise.resolve(jsonResponse(503, undefined))],
+    ["la réponse n'est pas du JSON", () => Promise.resolve(new Response("<html></html>", { status: 200 }))],
+  ])("garde la session et signale une erreur réseau si, au renouvellement, %s", async (_label, refreshOutcome) => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(401, { detail: "expiré" }))
+        .mockImplementationOnce(refreshOutcome),
+    );
+
+    await expect(apiGet("/clubs/profile/me/")).rejects.toMatchObject({
+      status: 0,
+      detail: "Connexion impossible. Vérifiez votre réseau et réessayez.",
+    });
+    expect(getRefreshToken()).toBe("refresh-1");
+  });
+
+  it("ferme la session quand le jeton de renouvellement est refusé (401)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(401, { detail: "expiré" }))
+        .mockResolvedValueOnce(jsonResponse(401, { detail: "refresh invalide" })),
+    );
+
+    await expect(apiGet("/clubs/profile/me/")).rejects.toMatchObject({ status: 401 });
+    expect(getRefreshToken()).toBeNull();
+  });
+
+  it("ne ressuscite pas une session fermée pendant le renouvellement", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(401, { detail: "expiré" }))
+        .mockImplementationOnce(() => {
+          clearSessionTokens();
+          return Promise.resolve(jsonResponse(200, { access: "access-2", refresh: "refresh-2" }));
+        }),
+    );
+
+    await expect(apiGet("/clubs/profile/me/")).rejects.toMatchObject({ status: 401 });
+    expect(getRefreshToken()).toBeNull();
   });
 
   it("propage l'erreur si le renouvellement échoue aussi", async () => {

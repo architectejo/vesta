@@ -12,6 +12,12 @@
 const ACCESS_KEY = "vesta:access";
 const REFRESH_KEY = "vesta:refresh";
 const IDENTITY_KEY = "vesta:identity";
+// Jetons de renouvellement déjà remplacés (donc en liste noire, inutilisables
+// auprès de l'API) de la session de cet onglet : ils servent uniquement à
+// reconnaître un onglet dupliqué resté en arrière (voir `sessionSync.ts`).
+const ANCESTORS_KEY = "vesta:refresh-ancestors";
+/** 8 h d'activité continue = environ 32 renouvellements de 15 minutes. */
+const MAX_ANCESTORS = 64;
 
 /**
  * Aucun point d'accès « qui suis-je ? » léger n'existe côté API (voir
@@ -60,7 +66,28 @@ export function getRefreshToken(): string | null {
   return window.sessionStorage.getItem(REFRESH_KEY);
 }
 
+export function getRefreshAncestors(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const parsed: unknown = JSON.parse(window.sessionStorage.getItem(ANCESTORS_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Ouverture d'une session (connexion) : aucune filiation avec la précédente. */
 export function setSessionTokens(tokens: { access: string; refresh: string }): void {
+  window.sessionStorage.removeItem(ANCESTORS_KEY);
+  window.sessionStorage.setItem(ACCESS_KEY, tokens.access);
+  window.sessionStorage.setItem(REFRESH_KEY, tokens.refresh);
+  notify();
+}
+
+/** Renouvellement de la même session : `replaced` = jetons remplacés, du plus ancien au plus récent. */
+export function rotateSessionTokens(tokens: { access: string; refresh: string }, replaced: string[]): void {
+  const ancestors = [...new Set([...getRefreshAncestors(), ...replaced])].slice(-MAX_ANCESTORS);
+  window.sessionStorage.setItem(ANCESTORS_KEY, JSON.stringify(ancestors));
   window.sessionStorage.setItem(ACCESS_KEY, tokens.access);
   window.sessionStorage.setItem(REFRESH_KEY, tokens.refresh);
   notify();
@@ -75,6 +102,7 @@ export function clearSessionTokens(): void {
   window.sessionStorage.removeItem(ACCESS_KEY);
   window.sessionStorage.removeItem(REFRESH_KEY);
   window.sessionStorage.removeItem(IDENTITY_KEY);
+  window.sessionStorage.removeItem(ANCESTORS_KEY);
   notify();
 }
 

@@ -142,6 +142,7 @@ export function EditProfileModal({
         confirm_new_password: confirmNewPassword,
       });
       auth.updateEmail(email.trim());
+      if (newPassword) await auth.reopenSession(newPassword);
       setCurrentPassword("");
       setNewPassword("");
       setConfirmNewPassword("");

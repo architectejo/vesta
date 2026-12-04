@@ -12,12 +12,15 @@ Utilise l'API reelle (``rest_framework.test.APIClient``) pour verifier :
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.utils import aware_utcnow
 
 import io
 
@@ -451,6 +454,42 @@ class TestLogout:
             reverse("accounts:token-refresh"), {"refresh": str(refresh_2)}, format="json"
         )
         assert refresh_response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.django_db
+class TestRefreshTokenLifetime:
+    """CDC 7.1 : deconnexion apres 8 heures d'inactivite (decision du 04/12/2026)."""
+
+    def _login_in_the_past(self, api_client, monkeypatch, age):
+        """Connexion reelle, jetons emis ``age`` avant maintenant."""
+
+        user = MembershipFactory(status="active").user
+        issued_at = aware_utcnow() - age
+        with monkeypatch.context() as patch:
+            patch.setattr("rest_framework_simplejwt.tokens.aware_utcnow", lambda: issued_at)
+            response = api_client.post(
+                reverse("accounts:login"), {"email": user.email, "password": RAW_PASSWORD}, format="json"
+            )
+        return response.data["refresh"]
+
+    def _refresh(self, api_client, refresh):
+        return api_client.post(reverse("accounts:token-refresh"), {"refresh": refresh}, format="json")
+
+    def test_renouvellement_accepte_avant_huit_heures_et_repart_pour_huit_heures(self, api_client, monkeypatch):
+        refresh = self._login_in_the_past(api_client, monkeypatch, timedelta(hours=7, minutes=59))
+
+        response = self._refresh(api_client, refresh)
+
+        assert response.status_code == status.HTTP_200_OK
+        rotated = RefreshToken(response.data["refresh"])
+        assert rotated["exp"] - rotated["iat"] == 8 * 3600
+        # Rotation et liste noire conservees : l'ancien jeton ne sert qu'une fois.
+        assert self._refresh(api_client, refresh).status_code == status.HTTP_401_UNAUTHORIZED
+
+    def test_renouvellement_refuse_apres_huit_heures(self, api_client, monkeypatch):
+        refresh = self._login_in_the_past(api_client, monkeypatch, timedelta(hours=8, minutes=1))
+
+        assert self._refresh(api_client, refresh).status_code == status.HTTP_401_UNAUTHORIZED
 
 
 @pytest.mark.django_db

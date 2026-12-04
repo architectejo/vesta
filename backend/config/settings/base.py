@@ -322,12 +322,14 @@ REST_FRAMEWORK = {
     "NUM_PROXIES": TRUSTED_PROXY_COUNT,
 }
 
-# Duree des jetons imposee par le plan du Lot 1 (tache 1.3) : 15 min /
-# 7 jours. Le club actif ne doit jamais etre fige dans le JWT (CLAUDE.md
+# Duree des jetons (CDC 7.1) : acces 15 min, renouvellement 8 heures
+# (decision du client du 04/12/2026, remplace les 7 jours du Lot 1). La
+# rotation redonne 8 heures a chaque renouvellement : la deconnexion
+# intervient donc apres 8 heures d'inactivite. Le club actif ne doit jamais etre fige dans le JWT (CLAUDE.md
 # section 2, regle 9) : ceci sera applique par apps.accounts au Lot 1.
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "REFRESH_TOKEN_LIFETIME": timedelta(hours=8),
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": True,
 }

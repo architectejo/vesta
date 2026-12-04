@@ -9,10 +9,12 @@
 import {
   clearSessionTokens,
   getAccessToken,
+  getRefreshAncestors,
   getRefreshToken,
+  rotateSessionTokens,
   setAccessToken,
-  setSessionTokens,
 } from "../auth/session";
+import { tabSync } from "../auth/sessionSync";
 import { getSupportSessionHeaderId } from "../auth/supportSession";
 
 export const API_BASE_URL: string =
@@ -80,6 +82,7 @@ export class ApiError extends Error {
 
 export interface RequestOptions {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  /** Une fonction est évaluée à chaque envoi (y compris au rejeu après renouvellement). */
   body?: unknown;
   /** `false` pour les points d'accès publics (connexion, création de club…). */
   auth?: boolean;
@@ -92,9 +95,10 @@ async function rawRequest<T>(
   accessOverride?: string | null,
 ): Promise<T> {
   const headers: Record<string, string> = {};
-  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
+  const body: unknown = typeof options.body === "function" ? (options.body as () => unknown)() : options.body;
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
 
-  if (!isFormData && options.body !== undefined) {
+  if (!isFormData && body !== undefined) {
     headers["Content-Type"] = "application/json";
   }
 
@@ -110,11 +114,7 @@ async function rawRequest<T>(
     response = await fetch(`${API_BASE_URL}${path}`, {
       method: options.method ?? "GET",
       headers,
-      body: isFormData
-        ? (options.body as FormData)
-        : options.body !== undefined
-          ? JSON.stringify(options.body)
-          : undefined,
+      body: isFormData ? (body as FormData) : body !== undefined ? JSON.stringify(body) : undefined,
       signal: options.signal,
     });
   } catch {
@@ -156,47 +156,64 @@ let refreshPromise: Promise<string | null> | null = null;
 /**
  * Un seul appel de renouvellement en vol à la fois (CDC 7.1).
  *
- * Le back-end a `ROTATE_REFRESH_TOKENS = True` et
- * `BLACKLIST_AFTER_ROTATION = True` (`backend/config/settings/base.py`) :
- * chaque appel à `/auth/token/refresh/` renvoie donc un **nouveau** jeton de
- * rafraîchissement et met la liste noire sur l'ancien. Si l'interface ne
- * conserve pas ce nouveau jeton, le renouvellement suivant réutilise l'ancien
- * (déjà black-listé), échoue, et déconnecte l'utilisateur — après une seule
- * rotation, donc environ deux fois la durée de vie du jeton d'accès (15 min
- * + 15 min ≈ 30 min), même si le jeton de rafraîchissement de 7 jours est
- * encore largement valide. C'était la cause de la déconnexion prématurée
- * signalée par l'utilisateur : corrigé en persistant systématiquement le
- * couple access/refresh renvoyé par l'API plutôt que le seul jeton d'accès.
+ * Le back-end fait tourner le jeton de renouvellement et met l'ancien en liste
+ * noire (`ROTATE_REFRESH_TOKENS`, `BLACKLIST_AFTER_ROTATION`) : le nouveau
+ * couple est toujours conservé, et transmis aux seuls onglets dupliqués qui
+ * détiennent le jeton remplacé (`auth/sessionSync.ts`).
+ *
+ * Résout avec le jeton d'accès à rejouer, ou `null` si la session est finie.
+ * Rejette avec l'erreur réseau habituelle si le renouvellement n'a pas pu être
+ * tranché (réseau coupé, serveur en panne ou redémarré) : la session est alors
+ * conservée.
  */
 function refreshAccessToken(): Promise<string | null> {
   const refresh = getRefreshToken();
   if (!refresh) return Promise.resolve(null);
 
   if (!refreshPromise) {
-    refreshPromise = rawRequest<{ access: string; refresh?: string }>(
-      "/auth/token/refresh/",
-      { method: "POST", body: { refresh }, auth: false },
-      null,
-    )
-      .then((result) => {
-        if (result.refresh) {
-          setSessionTokens({ access: result.access, refresh: result.refresh });
-        } else {
-          // Filet de sécurité si la rotation est un jour désactivée côté API :
-          // seul le jeton d'accès change, l'ancien jeton de rafraîchissement reste valide.
-          setAccessToken(result.access);
-        }
-        return result.access;
-      })
-      .catch(() => {
-        clearSessionTokens();
-        return null;
-      })
-      .finally(() => {
-        refreshPromise = null;
-      });
+    refreshPromise = renewSession(refresh).finally(() => {
+      refreshPromise = null;
+    });
   }
   return refreshPromise;
+}
+
+async function renewSession(sent: string): Promise<string | null> {
+  const call = rawRequest<{ access: string; refresh?: string }>(
+    "/auth/token/refresh/",
+    { method: "POST", body: { refresh: sent }, auth: false },
+    null,
+  ).then((result) => {
+    // Déconnexion, autre connexion ou couple déjà reçu pendant l'appel : ne rien écraser.
+    if (getRefreshToken() !== sent) return;
+    if (result.refresh) {
+      rotateSessionTokens({ access: result.access, refresh: result.refresh }, [sent]);
+      tabSync.announceRotation(sent);
+    } else {
+      // Filet de sécurité si la rotation est un jour désactivée côté API :
+      // seul le jeton d'accès change, l'ancien jeton de renouvellement reste valide.
+      setAccessToken(result.access);
+    }
+  });
+  tabSync.trackRotation(call);
+
+  try {
+    await call;
+  } catch (error) {
+    if (getRefreshToken() === sent) {
+      // Seul un 401 est un refus du jeton.
+      if (!(error instanceof ApiError && error.status === 401)) throw new ApiError(0, null);
+      // Jeton peut-être déjà remplacé par un onglet dupliqué : le lui demander.
+      if (await tabSync.requestSuccessor(sent)) {
+        const next = getRefreshToken();
+        // Le jeton d'accès reçu peut dater : on renouvelle avec le successeur.
+        return next && getRefreshAncestors().includes(sent) ? renewSession(next) : null;
+      }
+      clearSessionTokens();
+    }
+  }
+  const sameSession = getRefreshToken() === sent || getRefreshAncestors().includes(sent);
+  return sameSession ? getAccessToken() : null;
 }
 
 /**

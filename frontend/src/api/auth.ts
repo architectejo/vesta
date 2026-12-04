@@ -40,8 +40,13 @@ export function login(params: { email: string; password: string; club_slug?: str
   return apiPost<LoginSuccess>("/auth/login/", params, { auth: false });
 }
 
-export function logout(refresh: string) {
-  return apiPost<void>("/auth/logout/", { refresh });
+/**
+ * `currentRefresh` est relu à chaque envoi : si le jeton d'accès a expiré, le
+ * renouvellement remplace le jeton de renouvellement avant le rejeu, et c'est
+ * le nouveau qu'il faut révoquer.
+ */
+export function logout(currentRefresh: () => string) {
+  return apiPost<void>("/auth/logout/", () => ({ refresh: currentRefresh() }));
 }
 
 /** Export RGPD des données personnelles (CDC 7.5) : JSON en pièce jointe, authentifié. */

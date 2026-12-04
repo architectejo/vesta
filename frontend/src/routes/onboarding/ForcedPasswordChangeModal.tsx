@@ -13,7 +13,7 @@ import { Banner, Modal, PasswordField, useToast } from "../../design-system";
  * compte rendu).
  */
 export function ForcedPasswordChangeModal({ onSuccess }: { onSuccess: () => void }) {
-  const { logout } = useAuth();
+  const { logout, reopenSession } = useAuth();
   const { showToast } = useToast();
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -33,6 +33,7 @@ export function ForcedPasswordChangeModal({ onSuccess }: { onSuccess: () => void
     setSubmitting(true);
     try {
       await forcedPasswordChange({ new_password: newPassword, confirm_password: confirmPassword });
+      await reopenSession(newPassword);
       showToast("Mot de passe modifié.");
       onSuccess();
     } catch (err) {

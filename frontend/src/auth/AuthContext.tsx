@@ -7,19 +7,21 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { logout as apiLogout } from "../api/auth";
+import { login as apiLogin, logout as apiLogout } from "../api/auth";
 import type { ClubSummary, LoginSuccess, UserSummary } from "../api/auth";
 import type { ClubCreationSuccess } from "../api/clubs";
 import { clearAllChronoDrafts } from "../routes/sport/performance/chronoDraft";
 import {
   clearSessionTokens,
   getAccessToken,
+  getRefreshAncestors,
   getRefreshToken,
   getStoredIdentity,
   setSessionTokens,
   setStoredIdentity,
   subscribeToSession,
 } from "./session";
+import { tabSync } from "./sessionSync";
 import { setActiveSupportSession } from "./supportSession";
 
 export interface AuthState {
@@ -35,6 +37,12 @@ interface AuthContextValue extends AuthState {
   markPasswordChanged: () => void;
   /** Mise à jour locale après un changement d'email (onglet « Identifiant »). */
   updateEmail: (email: string) => void;
+  /**
+   * Après un changement de mot de passe : l'API révoque alors tous les jetons de
+   * renouvellement, y compris celui de cet onglet. On rouvre sa session avec le
+   * nouveau mot de passe, sinon il serait déconnecté dans les 15 minutes.
+   */
+  reopenSession: (newPassword: string) => Promise<void>;
   /** Déconnexion de cet onglet (révoque aussi le jeton côté API si possible). */
   logout: () => Promise<void>;
 }
@@ -71,15 +79,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStoredIdentity({ ...identity, user: { ...identity.user, email } });
   }, []);
 
+  const reopenSession = useCallback(
+    async (newPassword: string) => {
+      const identity = getStoredIdentity();
+      if (!identity) return;
+      try {
+        const result = await apiLogin({
+          email: identity.user.email,
+          password: newPassword,
+          club_slug: identity.club?.slug,
+        });
+        if (result.user.id === identity.user.id) applySession(result);
+      } catch {
+        // Le mot de passe est bien changé ; au pire la session se fermera au
+        // prochain renouvellement et l'utilisateur se reconnectera.
+      }
+    },
+    [applySession],
+  );
+
   const logout = useCallback(async () => {
     const refresh = getRefreshToken();
+    const held = refresh ? [...getRefreshAncestors(), refresh] : [];
     setActiveSupportSession(null);
     try {
-      if (refresh) await apiLogout(refresh);
+      if (refresh) await apiLogout(() => getRefreshToken() ?? refresh);
     } catch {
       // La déconnexion locale doit réussir même si l'appel réseau échoue
       // (CDC 7.1 : « Se déconnecter » reste toujours une issue disponible).
     } finally {
+      // Les onglets dupliqués de cette même session se ferment avec elle.
+      const latest = getRefreshToken();
+      tabSync.announceEnd([...held, ...getRefreshAncestors(), ...(latest ? [latest] : [])]);
       clearSessionTokens();
       // Téléphone partagé : aucun chrono non enregistré ne survit à la déconnexion.
       clearAllChronoDrafts();
@@ -87,8 +118,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ ...state, applySession, markPasswordChanged, updateEmail, logout }),
-    [state, applySession, markPasswordChanged, updateEmail, logout],
+    () => ({ ...state, applySession, markPasswordChanged, updateEmail, reopenSession, logout }),
+    [state, applySession, markPasswordChanged, updateEmail, reopenSession, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -955,7 +955,7 @@ Les actions sont enregistrées sur le téléphone avec leur heure réelle, puis 
 - Identifiant : l'email. Mot de passe initial : l'email, **à changer obligatoirement à la première connexion** et après chaque réinitialisation.
 - Mot de passe : 8 caractères minimum, différent de l'email.
 - Après 5 échecs de connexion, le compte est bloqué 15 minutes et l'événement est journalisé.
-- Jeton d'accès valable 15 minutes, jeton de renouvellement valable 7 jours ; déconnexion après 7 jours d'inactivité.
+- Jeton d'accès valable 15 minutes, jeton de renouvellement valable 8 heures ; déconnexion après 8 heures d'inactivité (décision du client du 04/12/2026).
 - « Déconnecter tous mes appareils » disponible dans le profil.
 - Imitation de la blockchain
 
