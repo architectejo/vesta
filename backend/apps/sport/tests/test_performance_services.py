@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime
 import uuid
 from decimal import Decimal
+from unittest import mock
 
 import pytest
 from django.db import IntegrityError
@@ -41,6 +42,14 @@ def record(ctx, session, test, items, *, method="stopwatch", actor=None, **kwarg
     return performance.record_results(
         event=session.event, test=test, method=method, items=items, actor=actor or ctx.coach.user, **kwargs
     )
+
+
+def record_past(ctx, session, test, items, *, method="manual"):
+    """Jeu de données : mesure d'une séance ancienne, saisie par le Coach comme
+    si la fenêtre était encore ouverte (le Superuser n'écrit jamais)."""
+
+    with mock.patch.object(performance, "is_evaluation_locked", return_value=False):
+        return record(ctx, session, test, items, method=method)
 
 
 def result_of(outcome, index=0):
@@ -586,12 +595,9 @@ def test_leaderboard_last_and_season_scopes_with_trend(ctx):
     test = make_test(ctx)
     old = pointed_session(ctx, ctx.player, ctx.captain, days_ago=5)
     recent = pointed_session(ctx, ctx.player, days_ago=0)
-    # Séance passée : saisie directe (la fenêtre est fermée) par le Superuser, comme le support le ferait.
-    from apps.accounts.tests.factories import SuperuserFactory
-
-    performance.record_results(
-        event=old.event, test=test, method="manual", actor=SuperuserFactory(),
-        items=[{"membership_id": ctx.player.pk, "time_ms": 4600}, {"membership_id": ctx.captain.pk, "time_ms": 4300}],
+    record_past(
+        ctx, old, test,
+        [{"membership_id": ctx.player.pk, "time_ms": 4600}, {"membership_id": ctx.captain.pk, "time_ms": 4300}],
     )
     record(ctx, recent, test, [{"membership_id": ctx.player.pk, "time_ms": 4480}])
 
@@ -610,15 +616,13 @@ def test_leaderboard_last_and_season_scopes_with_trend(ctx):
 
 
 def test_regress_direction_follows_the_test_sense(ctx):
-    from apps.accounts.tests.factories import SuperuserFactory
     from apps.sport.tests.stats_helpers import backdate_members
 
     backdate_members(ctx)
     test = make_test(ctx, COOPER)
     first = pointed_session(ctx, ctx.player, days_ago=3)
     second = pointed_session(ctx, ctx.player, days_ago=0)
-    performance.record_results(event=first.event, test=test, method="manual", actor=SuperuserFactory(),
-                               items=[{"membership_id": ctx.player.pk, "distance_m": 2700}])
+    record_past(ctx, first, test, [{"membership_id": ctx.player.pk, "distance_m": 2700}])
     record(ctx, second, test, [{"membership_id": ctx.player.pk, "distance_m": 2650}], method="manual")
     evolution = performance.get_player_evolution(membership=ctx.player, test=test)
     assert evolution["progression"]["direction"] == "regress"
@@ -629,15 +633,13 @@ def test_regress_direction_follows_the_test_sense(ctx):
 
 
 def test_evolution_legend_for_time_tests_and_overview(ctx):
-    from apps.accounts.tests.factories import SuperuserFactory
     from apps.sport.tests.stats_helpers import backdate_members
 
     backdate_members(ctx)
     test = make_test(ctx)
     first = pointed_session(ctx, ctx.player, days_ago=3)
     second = pointed_session(ctx, ctx.player, days_ago=0)
-    performance.record_results(event=first.event, test=test, method="manual", actor=SuperuserFactory(),
-                               items=[{"membership_id": ctx.player.pk, "time_ms": 4830}])
+    record_past(ctx, first, test, [{"membership_id": ctx.player.pk, "time_ms": 4830}])
     record(ctx, second, test, [{"membership_id": ctx.player.pk, "time_ms": 4520}])
     evolution = performance.get_player_evolution(membership=ctx.player, test=test)
     assert evolution["progression"]["direction"] == "progress"

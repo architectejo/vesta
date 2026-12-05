@@ -36,14 +36,15 @@ def test_writable_check_raises_for_locked_event(ctx):
         )
 
 
-def test_superuser_bypasses_lock(ctx, django_user_model=None):
+@pytest.mark.parametrize("days_ago", [0, 1])
+def test_superuser_never_writes_an_event(ctx, days_ago):
     from apps.accounts.tests.factories import SuperuserFactory
 
-    yesterday = club_today() - datetime.timedelta(days=1)
-    session = SessionFactory(club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=yesterday)
-    superuser = SuperuserFactory()
-    # Un Superuser n'est jamais bloqué par ensure_event_writable (CDC 4.7).
-    services.ensure_event_writable(session.event, actor=superuser)
+    day = club_today() - datetime.timedelta(days=days_ago)
+    session = SessionFactory(club=ctx.club, event__club=ctx.club, event__season=ctx.season, event__event_date=day)
+    # CDC 4.7, 10.3 n° 198 : il déverrouille, il ne corrige pas lui-même.
+    with pytest.raises(services.SportPermissionError):
+        services.ensure_event_writable(session.event, actor=SuperuserFactory())
 
 
 def test_unlock_event_requires_superuser(ctx):
@@ -82,9 +83,9 @@ def test_unlock_event_is_journalized_and_reopens_writes(ctx):
     assert entry.actor_id == superuser.id
     assert entry.after["unlock_reason"]
 
-    # L'evenement redevient effectivement modifiable.
+    # L'evenement redevient modifiable par les responsables du club.
     attendance = services.mark_arrival(
         session=session, membership=ctx.player, arrived_at=timezone.now() - datetime.timedelta(days=1),
-        marked_by=superuser,
+        marked_by=ctx.coach.user,
     )
     assert attendance.pk is not None

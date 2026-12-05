@@ -29,8 +29,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   const auth = useAuth();
 
   async function handleLogout(): Promise<void> {
-    await auth.logout();
-    navigate("/connexion");
+    if (await auth.logout()) navigate("/connexion");
   }
 
   return (

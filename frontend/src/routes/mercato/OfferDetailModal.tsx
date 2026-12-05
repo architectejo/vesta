@@ -288,12 +288,18 @@ export function OfferDetailModal({
           <p className="text-sm text-text">{offer.message}</p>
           {offer.conditions ? <p className="text-sm text-text-muted">{offer.conditions}</p> : null}
 
+          {offer.status === "cancelled" ? (
+            <p className="text-sm text-text">Cette offre n'est plus valable.</p>
+          ) : null}
+
           <TransferTimeline steps={timeline} />
 
-          <p className="text-xs text-text-muted">
-            Des frais d'adhésion à {offer.target_club.name} seront dus. Aucun frais de sortie n'est demandé par{" "}
-            {offer.origin_club.name}.
-          </p>
+          {offer.status !== "cancelled" ? (
+            <p className="text-xs text-text-muted">
+              Des frais d'adhésion à {offer.target_club.name} seront dus. Aucun frais de sortie n'est demandé par{" "}
+              {offer.origin_club.name}.
+            </p>
+          ) : null}
 
           {offer.status === "blocked_debt" && viewerIsTargetPlayer ? (
             <div className="rounded-md bg-status-danger-bg p-3 text-sm text-status-danger-fg">

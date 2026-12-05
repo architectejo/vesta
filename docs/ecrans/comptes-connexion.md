@@ -107,6 +107,20 @@ Erreurs :
 
 Journal (5.2) : « changement de mot de passe ».
 
+### 4.3 « Se déconnecter ? » avec des saisies non envoyées (6.6, 10.3 n° 199, décision du client du 04/12/2026) — taille `sm`
+
+S'ouvre sur **toute déconnexion volontaire** (menu utilisateur du club et du Superuser, « Se déconnecter » des modales bloquantes §4.2 et CGU, « Déconnecter tous mes appareils ») **uniquement** si l'utilisateur connecté a des saisies non envoyées sur l'appareil, tous clubs confondus. Sinon la déconnexion est immédiate, comme avant.
+
+- Texte : « Des saisies faites sur cet appareil n'ont pas encore été envoyées. »
+- « Sera effacé de cet appareil » (si des blessures attendent) : « {n} déclaration(s) de blessure non envoyée(s). Le Médecin ne la/les recevra pas. »
+- « Restera sur cet appareil, rattaché à votre compte » (si besoin) : « {n} pointage(s) non envoyé(s) », « {n} mesure(s) de performance non envoyée(s) », « {n} mesure(s) refusée(s) par le serveur (sans la raison du refus) » ; puis « Rien ne sera envoyé sous un autre compte. »
+- « Pour envoyer vos saisies d'abord, annulez puis ouvrez la page concernée avec du réseau. »
+- Pied : « Annuler » / « Se déconnecter » (`danger` si un effacement est annoncé ; « Déconnexion… » pendant l'action). « Annuler » ne change rien (pour « Déconnecter tous mes appareils », aucun appareil n'est déconnecté).
+
+À la confirmation : les déclarations de blessure de ce compte sont effacées avant tout appel réseau (y compris la révocation de « Déconnecter tous mes appareils ») ; si cette révocation échoue, la déconnexion n'a pas lieu et les saisies effacées sont remises en place, avec un message d'erreur ; pointages et mesures restent ; le message de refus des mesures refusées (il peut dire qu'un joueur est inapte) est remplacé par « Mesure refusée par le serveur. Réessayez pour revoir la raison. ». Les saisies d'autres comptes ou sans auteur ne sont pas touchées. Les autres onglets suivent l'effacement.
+
+**Session expirée** (déconnexion non volontaire), y compris pendant que la modale est ouverte : elle se ferme et **tout est conservé**.
+
 ## 5. États
 
 ### 5.1 Page

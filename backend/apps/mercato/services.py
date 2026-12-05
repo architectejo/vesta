@@ -31,7 +31,13 @@ rendu) :
   n° 65) : les moins de 18 ans (date de leur club) et les joueurs sans date de
   naissance sont exclus du marché, même si l'indicateur est resté coché.
   Majorité : même définition que la comparaison entre clubs
-  (``apps.sport.player_stats``).
+  (``apps.sport.player_stats``). Leurs offres encore ouvertes sont annulées
+  et leur case « Sur le marché » décochée, pour qu'ils redonnent leur accord
+  plus tard : :func:`withdraw_ineligible_player` (idempotent), appelée à
+  chaque écriture de la date de naissance, et la commande
+  ``withdraw_ineligible_market_players`` pour les données existantes. Un
+  transfert effectué n'est jamais défait. Le 4.14 et le 4.17 ne prévoient
+  aucune notification d'annulation : aucune n'est envoyée.
 """
 
 from __future__ import annotations
@@ -40,6 +46,7 @@ import datetime
 import io
 import re
 import unicodedata
+from dataclasses import dataclass
 from typing import Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -65,6 +72,10 @@ __all__ = [
     "is_market_eligible",
     "exclude_ineligible_players",
     "is_public_profile_visible",
+    "OPEN_OFFER_STATUSES",
+    "MarketWithdrawal",
+    "withdraw_ineligible_player",
+    "withdraw_all_ineligible_players",
     "set_market_availability",
     "transfer_offers_visible_to_club",
     "create_transfer_offer",
@@ -198,6 +209,134 @@ def is_public_profile_visible(membership: Membership, *, viewer_club) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# Retrait du marché d'un joueur exclu (décision du client du 04/12/2026)
+# ---------------------------------------------------------------------------
+
+# Offres encore ouvertes : tant qu'elles ne sont ni refusées, ni effectuées,
+# ni annulées, elles peuvent encore aboutir à un transfert. « Bloquée
+# (dette) » en fait partie : le déblocage automatique l'achèverait.
+OPEN_OFFER_STATUSES = (
+    TransferOffer.Status.SENT,
+    TransferOffer.Status.ACCEPTED_BY_PLAYER,
+    TransferOffer.Status.BLOCKED_DEBT,
+)
+
+
+@dataclass(frozen=True)
+class MarketWithdrawal:
+    """Ce que le retrait change (ou changerait, en simulation) pour un compte."""
+
+    user_id: int
+    membership_ids: tuple[int, ...] = ()
+    offer_ids: tuple[int, ...] = ()
+
+    def __bool__(self) -> bool:
+        return bool(self.membership_ids or self.offer_ids)
+
+
+def _offer_withdrawal_snapshot(offer: TransferOffer) -> dict:
+    """Champs modifiés par une annulation, effacement du contrôle de solde
+    compris. Journalisés dans le seul club du joueur (journal Superuser)."""
+
+    return {
+        "status": offer.status,
+        "debt_amount": str(offer.debt_amount) if offer.debt_amount is not None else None,
+        "debt_checked_at": offer.debt_checked_at.isoformat() if offer.debt_checked_at else None,
+    }
+
+
+def withdraw_ineligible_player(
+    user, *, actor=None, apply: bool = True, now: Optional[datetime.datetime] = None
+) -> MarketWithdrawal:
+    """Pour chaque adhésion de ``user`` exclue du marché (mineur ou date de
+    naissance absente, à la date du club) : décoche « Sur le marché » et
+    annule les offres encore ouvertes. Sans effet pour un joueur éligible
+    (rien n'est jamais recoché ni rouvert) et à la seconde exécution.
+
+    ``actor`` : auteur de l'écriture de la date de naissance ; ``None`` pour
+    un traitement automatique (acteur « Système »). ``apply=False`` : simule,
+    n'écrit rien. Chaque changement est journalisé dans le club du joueur,
+    sans motif, âge ni date : aucune entrée ne dit pourquoi à un autre club."""
+
+    now = now or timezone.now()
+    with transaction.atomic(), active_club(None):
+        ineligible = [
+            membership
+            for membership in Membership.all_objects.filter(user_id=user.pk).select_related("user", "club")
+            if not is_market_eligible(membership)
+        ]
+        if not ineligible:
+            return MarketWithdrawal(user.pk)
+        flagged = [m for m in ineligible if m.is_on_transfer_market]
+        queryset = TransferOffer.objects.filter(
+            target_membership__in=[m.pk for m in ineligible], status__in=OPEN_OFFER_STATUSES
+        ).order_by("pk")
+        offers = list(queryset.select_for_update() if apply else queryset)
+        result = MarketWithdrawal(user.pk, tuple(m.pk for m in flagged), tuple(o.pk for o in offers))
+        if not apply or not result:
+            return result
+
+        if actor is None:
+            from apps.treasury.services import get_system_actor
+
+            actor = get_system_actor()
+        for membership in flagged:
+            membership.is_on_transfer_market = False
+            membership.market_status_changed_at = now
+            # Écriture ciblée : une fiche ancienne imparfaite ne doit pas
+            # empêcher le joueur d'enregistrer sa date de naissance.
+            Membership.all_objects.filter(pk=membership.pk).update(
+                is_on_transfer_market=False, market_status_changed_at=now
+            )
+            log_action(
+                actor=actor,
+                club=membership.club,
+                action_type="mercato.availability.changed",
+                obj=membership,
+                before={"is_on_transfer_market": True},
+                after={"is_on_transfer_market": False},
+            )
+        for offer in offers:
+            before = _offer_withdrawal_snapshot(offer)
+            offer.status = TransferOffer.Status.CANCELLED
+            # Une offre annulée ne porte plus aucune trace du contrôle de solde.
+            offer.debt_amount = None
+            offer.debt_checked_at = None
+            offer.save()
+            log_action(
+                actor=actor,
+                club=offer.origin_club,
+                action_type="mercato.transfer_offer.cancelled",
+                obj=offer,
+                before=before,
+                after=_offer_withdrawal_snapshot(offer),
+            )
+    return result
+
+
+def withdraw_all_ineligible_players(
+    *, apply: bool = False, now: Optional[datetime.datetime] = None
+) -> list[MarketWithdrawal]:
+    """Reprise des données existantes (commande de gestion) : applique
+    :func:`withdraw_ineligible_player` à tout compte ayant une case « Sur le
+    marché » cochée ou une offre ouverte. Simulation par défaut."""
+
+    from django.contrib.auth import get_user_model
+
+    user_ids = set(Membership.all_objects.filter(is_on_transfer_market=True).values_list("user_id", flat=True))
+    user_ids |= set(
+        TransferOffer.objects.filter(status__in=OPEN_OFFER_STATUSES).values_list(
+            "target_membership__user_id", flat=True
+        )
+    )
+    results = (
+        withdraw_ineligible_player(user, apply=apply, now=now)
+        for user in get_user_model().objects.filter(pk__in=user_ids).order_by("pk")
+    )
+    return [result for result in results if result]
+
+
+# ---------------------------------------------------------------------------
 # Disponibilité (CDC 4.14 ; « Ma disponibilité »)
 # ---------------------------------------------------------------------------
 
@@ -325,6 +464,13 @@ def respond_to_offer(*, offer: TransferOffer, actor, accept: bool, now: Optional
         raise MercatoError("Cette offre n'est plus en attente.")
 
     now = now or timezone.now()
+    if accept:
+        # Filet : offre restée ouverte pour un joueur désormais exclu. Le
+        # motif n'est dit qu'au joueur lui-même.
+        reason = market_ineligibility_reason(offer.target_membership)
+        if reason is not None:
+            withdraw_ineligible_player(offer.target_membership.user, now=now)
+            raise MercatoError(reason)
 
     if not accept:
         offer.status = TransferOffer.Status.DECLINED_BY_PLAYER
@@ -377,6 +523,11 @@ def _evaluate_debt_and_progress(offer: TransferOffer, *, actor=None, now: Option
     from apps.treasury.services import is_in_good_standing
 
     now = now or timezone.now()
+    # Aucun transfert ne s'achève pour un joueur exclu du marché.
+    if not is_market_eligible(offer.target_membership):
+        withdraw_ineligible_player(offer.target_membership.user, now=now)
+        offer.refresh_from_db()
+        return offer
     # Date du jour dans le fuseau du club d'origine, pas la date UTC de
     # ``now`` (CLAUDE.md §7) : autour de minuit, la date UTC et la date au
     # club peuvent differer d'un jour et faire compter ou non l'echeance du

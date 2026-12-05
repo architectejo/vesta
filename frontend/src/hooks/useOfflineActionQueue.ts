@@ -22,7 +22,9 @@ import { getCurrentOwner, isSameOwner, notifyOfflineQueues, type QueueOwner } fr
  * Chaque action est rattachée à l'utilisateur et au club qui l'ont saisie.
  * Elle n'est montrée et rejouée que sous cette même identité. Les actions
  * d'un autre compte, ou sans auteur connu (antérieures à ce rattachement),
- * sont conservées sans jamais être envoyées. La déconnexion ne les efface pas.
+ * sont conservées sans jamais être envoyées. Une session expirée n'efface rien ;
+ * la déconnexion volontaire efface seulement les déclarations de blessure de
+ * l'utilisateur (voir `offlineQueueLogout`, 10.3 n° 199).
  */
 
 export interface QueueItem<TPayload> {
@@ -174,6 +176,15 @@ export function useOfflineActionQueue<TPayload>({
   }, [load, remove]);
 
   useEffect(() => subscribeToSession(() => setAllItems([...load()])), [load]);
+
+  // File modifiée par un autre onglet (envoi, effacement à la déconnexion).
+  useEffect(() => {
+    function handleStorage(event: StorageEvent) {
+      if (event.key === null || event.key === storageKey) setAllItems([...load()]);
+    }
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, [load, storageKey]);
 
   useEffect(() => {
     function handleOnline() {

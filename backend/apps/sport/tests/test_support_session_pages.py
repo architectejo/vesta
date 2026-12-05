@@ -18,9 +18,11 @@ from apps.accounts.tests.factories import SuperuserFactory
 from apps.audit.models import AuditLog
 from apps.core.tests.clock import club_today
 from apps.licences.tests.factories import SupportSessionFactory
-from apps.sport import services
+from apps.sport import performance, services
+from apps.sport.models import MatchGoal, MatchSheet, PerformanceResult
 from apps.sport.tests.conftest import client_for
 from apps.sport.tests.factories import MatchFactory, SessionFactory
+from apps.sport.tests.stats_helpers import make_session, point
 
 pytestmark = pytest.mark.django_db
 
@@ -118,6 +120,88 @@ def test_journal_does_not_serve_the_excuse_reason(ctx):
     # L'entrée enregistrée reste intacte (journal en ajout seul).
     entry.refresh_from_db()
     assert entry.after["reason_code"] == "injured"
+
+
+def test_support_unlocks_and_club_officers_correct(ctx):
+    """CDC 4.7, 10.3 n° 198 (décision du client du 04/12/2026) : le Superuser
+    déverrouille et re-verrouille, il ne corrige jamais lui-même."""
+
+    session = _past(ctx, SessionFactory)
+    event = session.event
+    client = _support_client(ctx.club)
+    assert client.post(reverse("sport:event-unlock", args=[event.pk]), {"reason": "Demande"}).status_code == 200
+
+    player = {"membership_id": ctx.player.pk}
+    writes = [
+        (client.patch, "sport:session-detail", session.pk, {}),
+        (client.post, "sport:session-attendance-excuse", session.pk, {**player, "reason": "Voyage"}),
+        (client.post, "sport:session-attendance-bulk", session.pk, {"action": "arrive", "items": [player]}),
+        (client.post, "sport:team-assignment", session.pk, {**player, "team": "A"}),
+        (client.post, "sport:event-incidents", event.pk, player),
+        (client.post, "sport:event-evaluations", event.pk, player),
+        (client.post, "sport:session-attendance-mark", session.pk, player),
+        # Terrain du vestiaire : formation et placement d'équipe.
+        (client.post, "sport:session-team-formation", session.pk, {"team": "A", "formation": "4-3-3"}),
+        (client.post, "sport:session-team-placement", session.pk, {**player, "team": "A"}),
+        (client.post, "sport:event-performance-results-bulk", event.pk, {}),
+    ]
+    for method, name, pk, body in writes:
+        assert method(reverse(name, args=[pk]), body, format="json").status_code == status.HTTP_403_FORBIDDEN, name
+
+    coach = client_for(ctx.coach.user)
+    excuse = reverse("sport:session-attendance-excuse", args=[session.pk])
+    assert coach.post(excuse, {**player, "reason": "Voyage"}).status_code == status.HTTP_200_OK
+    assert client.post(reverse("sport:event-relock", args=[event.pk])).status_code == status.HTTP_200_OK
+    assert coach.post(excuse, {**player, "reason": "Autre"}).status_code == status.HTTP_409_CONFLICT
+
+
+def test_support_never_writes_on_an_unlocked_match_or_measure(ctx):
+    """Score, composition, buts, pointage, modification du match et mesures
+    (CDC 4.7, 10.3 n° 198)."""
+
+    match = _past(ctx, MatchFactory)
+    sheet = MatchSheet.all_objects.create(
+        club=ctx.club, match=match, score_home=1, score_away=0, filled_by=ctx.coach.user, filled_at=timezone.now()
+    )
+    goal = MatchGoal.all_objects.create(
+        club=ctx.club, match_sheet=sheet, scorer_membership=ctx.player, created_by=ctx.coach.user
+    )
+    session = make_session(ctx)
+    point(ctx, session, ctx.player)
+    test = performance.create_performance_test(
+        club=ctx.club, actor=ctx.coach.user, data={"name": "Sprint 30 m", "kind": "timed_distance", "distance_m": "30"}
+    )
+    performance.record_results(
+        event=session.event, test=test, method="manual", actor=ctx.coach.user,
+        items=[{"membership_id": ctx.player.pk, "time_ms": 4500}],
+    )
+    result = PerformanceResult.all_objects.get(club=ctx.club)
+    client = _support_client(ctx.club)
+    assert client.post(reverse("sport:event-unlock", args=[match.event.pk]), {"reason": "Demande"}).status_code == 200
+    player = {"membership_id": ctx.player.pk}
+
+    writes = [
+        (client.patch, "sport:match-detail", [match.pk], {}),
+        (client.post, "sport:match-score", [match.pk], {"score_home": 3, "score_away": 0}),
+        (client.post, "sport:match-publish-result", [match.pk], {}),
+        (client.post, "sport:match-composition-add", [match.pk], player),
+        (client.post, "sport:match-composition-publish", [match.pk], {}),
+        (client.delete, "sport:match-composition-remove", [match.pk, ctx.player.pk], {}),
+        (client.post, "sport:match-goal-list", [match.pk], player),
+        (client.patch, "sport:goal-detail", [goal.pk], {}),
+        (client.delete, "sport:goal-detail", [goal.pk], {}),
+        (client.post, "sport:event-incidents", [match.event.pk], player),
+        (client.post, "sport:match-attendance-mark", [match.pk], player),
+        (client.post, "sport:match-attendance-bulk", [match.pk], {"action": "arrive", "items": [player]}),
+        (client.post, "sport:event-performance-results-bulk", [session.event.pk], {}),
+        (client.patch, "sport:performance-result-detail", [result.pk], {}),
+        (client.post, "sport:performance-result-void", [result.pk], {"reason": "x"}),
+    ]
+    for method, name, args, body in writes:
+        response = method(reverse(name, args=args), body, format="json")
+        assert response.status_code == status.HTTP_403_FORBIDDEN, (name, response.status_code)
+    sheet.refresh_from_db()
+    assert sheet.score_home == 1 and MatchGoal.all_objects.filter(pk=goal.pk).exists()
 
 
 def test_club_member_is_never_offered_unlock(ctx):

@@ -127,10 +127,17 @@ export function ProfilPage() {
   async function handleLogoutAllDevices(): Promise<void> {
     setLoggingOutAll(true);
     try {
-      await logoutAllDevices();
-      showToast("Déconnecté de tous les appareils.");
+      // La révocation n'a lieu qu'après l'éventuelle confirmation sur les
+      // saisies non envoyées (10.3 n° 199) : « Annuler » ne change rien.
+      await auth.logout(async () => {
+        await logoutAllDevices();
+        showToast("Déconnecté de tous les appareils.");
+      });
       setLogoutAllOpen(false);
-      await auth.logout();
+    } catch (error) {
+      showToast(
+        error instanceof ApiError ? error.detail : "Déconnexion impossible pour le moment. Réessayez dans un instant.",
+      );
     } finally {
       setLoggingOutAll(false);
     }

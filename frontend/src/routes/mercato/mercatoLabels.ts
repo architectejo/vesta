@@ -76,7 +76,14 @@ export function buildTransferTimeline(offer: TransferOffer, labels: TimelineLabe
     return steps;
   }
 
-  steps.push({ key: "response", label: labels.responseStepLabel, state: "done", date: fmt(offer.player_decision_at) });
+  // Une offre annulée avant la réponse du joueur n'a pas de réponse à montrer.
+  const unanswered = offer.status === "cancelled" && !offer.player_decision_at;
+  steps.push({
+    key: "response",
+    label: labels.responseStepLabel,
+    state: unanswered ? "upcoming" : "done",
+    date: fmt(offer.player_decision_at),
+  });
 
   if (offer.status === "accepted_by_player") {
     steps.push({ key: "verification", label: labels.verificationStepLabel, state: "current", detail: "Vérification en cours…" });

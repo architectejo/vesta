@@ -63,10 +63,14 @@ def test_score_existant_non_modifiable_apres_minuit(ctx):
     assert MatchSheet.all_objects.get(match=match).score_home == 1
 
 
-def test_superuser_peut_corriger_le_score_verrouille(ctx):
+def test_support_deverrouille_et_le_coach_corrige_le_score(ctx):
     match = _match(ctx, days_ago=3)
+    superuser = SuperuserFactory()
+    services.unlock_event(match.event, superuser=superuser, reason="Demande du Président")
 
-    sheet = services.set_match_score(match=match, score_home=2, score_away=2, filled_by=SuperuserFactory())
+    with pytest.raises(services.SportPermissionError):
+        services.set_match_score(match=match, score_home=2, score_away=2, filled_by=superuser)
+    sheet = services.set_match_score(match=match, score_home=2, score_away=2, filled_by=ctx.coach.user)
 
     assert sheet.score_home == 2
 

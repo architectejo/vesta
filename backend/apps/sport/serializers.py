@@ -352,13 +352,14 @@ def serialize_attendance(attendance: Attendance, *, viewer, request=None) -> dic
         "status_label": attendance.get_status_display(),
         "arrived_at": attendance.arrived_at,
         # Filtré selon le lecteur ; le statut « Absent excusé » reste toujours.
+        # Hors de ce statut, aucun motif (anciens enregistrements compris).
         "excused_reason": services.visible_excuse_reason(
             attendance.excused_reason,
             viewer=viewer,
             concerned_user_id=attendance.membership.user_id,
             club=attendance.membership.club,
         )
-        if attendance.excused_reason
+        if attendance.excused_reason and attendance.status == Attendance.Status.EXCUSED_ABSENT
         else "",
         "marked_by": _actor(attendance.marked_by, viewer=viewer),
         "client_uuid": str(attendance.client_uuid) if attendance.client_uuid else None,

@@ -56,6 +56,24 @@ describe("MercatoPage : « Ma disponibilité »", () => {
     expect(screen.queryByText(/Passez « Sur le marché »/)).not.toBeInTheDocument();
   });
 
+  it("liste une offre annulée avec le badge « Annulée »", async () => {
+    vi.mocked(getAvailability).mockResolvedValue({
+      is_on_transfer_market: false,
+      can_join_market: false,
+      unavailable_reason: REASON,
+    });
+    vi.mocked(listMyOffers).mockResolvedValue({
+      count: 1,
+      results: [
+        { id: 9, status: "cancelled", target_club: { id: 2, name: "Club B", logo: null }, created_at: "2026-12-01T10:00:00Z", debt_amount: null },
+      ] as unknown as Awaited<ReturnType<typeof listMyOffers>>["results"],
+    });
+    renderPage();
+
+    expect(await screen.findByText("Annulée")).toBeInTheDocument();
+    expect(screen.queryByText(/À régulariser/)).not.toBeInTheDocument();
+  });
+
   it("affiche le refus de l'API à l'activation", async () => {
     vi.mocked(getAvailability).mockResolvedValue({
       is_on_transfer_market: false,

@@ -66,9 +66,9 @@ def test_api_refuses_another_day_for_every_role(ctx, target, role):
     assert not AuditLog.objects.filter(action_type__startswith="sport.attendance").exists()
 
 
-def test_superuser_is_bound_by_the_event_day_too(ctx, target):
+def test_superuser_never_points(ctx, target):
     kind, obj = target
-    with pytest.raises(services.SportValidationError, match=MESSAGE):
+    with pytest.raises(services.SportPermissionError):
         _mark(kind, obj, ctx.player, _previous_evening(obj), SuperuserFactory())
 
 

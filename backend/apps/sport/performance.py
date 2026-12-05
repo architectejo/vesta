@@ -571,9 +571,7 @@ def _bulk_item(membership_id, outcome: str, message: str, result=None, warning: 
             "result": result}
 
 
-def _ensure_measure_window(event: Event, actor) -> None:
-    if getattr(actor, "is_superuser", False):
-        return
+def _ensure_measure_window(event: Event) -> None:
     if is_evaluation_locked(event):
         hours = _club_settings(event.club).evaluation_window_hours
         raise SportValidationError(
@@ -619,7 +617,7 @@ def record_results(
         )
     window_error = None
     try:
-        _ensure_measure_window(event, actor)
+        _ensure_measure_window(event)
     except SportValidationError as exc:
         window_error = str(exc)
 
@@ -744,7 +742,7 @@ def _ensure_correctable(result: PerformanceResult, actor) -> None:
     _ensure_manager(actor, result.club)
     if result.status == PerformanceResult.Status.VOIDED:
         raise SportValidationError("Ce résultat a été retiré : il ne peut plus être corrigé.")
-    if not getattr(actor, "is_superuser", False) and is_evaluation_locked(result.run.event):
+    if is_evaluation_locked(result.run.event):
         raise SportValidationError("Résultat verrouillé (plus de 48 heures).")
 
 

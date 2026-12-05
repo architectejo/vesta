@@ -145,6 +145,11 @@ describe("offre bloquée vue du club d'origine sans accès aux finances (CDC 10.
     expect(steps.some((s) => FORBIDDEN.test(s.detail ?? ""))).toBe(false);
   });
 
+  it("offre annulée avant la réponse : « réponse du joueur » n'est pas marquée faite", () => {
+    const steps = buildTransferTimeline({ ...originNeutral, status: "cancelled", player_decision_at: null }, LABELS);
+    expect(steps.find((s) => s.key === "response")!.state).toBe("upcoming");
+  });
+
   it("offre annulée : les étapes suivantes ne sont pas marquées faites", () => {
     const steps = buildTransferTimeline({ ...originNeutral, status: "cancelled" }, LABELS);
     expect(steps.find((s) => s.key === "done")!.state).toBe("upcoming");

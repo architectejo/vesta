@@ -118,8 +118,8 @@ function Header({
       <UnlockBanner kind={kind} event={event} onUnlocked={onChanged} />
       <RelockBanner kind={kind} event={event} onRelocked={onChanged} />
       <Banner variant="info" role="note">
-        Consultation de support : vous pouvez déverrouiller puis re-verrouiller. Les corrections se font par les
-        responsables du club pendant le déverrouillage.
+        Consultation de support, en lecture seule : vos seules actions sont « Déverrouiller » et « Re-verrouiller ». Les
+        corrections se font par les responsables du club pendant le déverrouillage.
       </Banner>
     </>
   );

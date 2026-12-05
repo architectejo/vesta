@@ -1033,6 +1033,10 @@ def create_or_update_player(
     Ne verifie pas les permissions (President/recruteur, CDC 2.4) : deja
     fait par la vue (``apps.clubs.permissions.CanAddOrImportPlayers``).
 
+    Dans tous les cas : si le compte a une adhesion en cours (inscrit ou en
+    attente) dans un autre club et aucune dans ``club``, la ligne est refusee
+    avant toute ecriture, meme si ``club`` l'a compte autrefois (« Parti »).
+
     Trois cas, sur la base de l'unicite de l'email sur toute la plateforme
     (CDC 4.1) :
 
@@ -1102,16 +1106,15 @@ def create_or_update_player(
 
     # Garde (D-A1, position prudente provisoire, question client Q1) : un
     # compte déjà membre ACTIF ou EN ATTENTE d'un AUTRE club n'est ni enrôlé
-    # ni modifié ici -- une seconde adhésion rendrait le club actif ambigu
-    # (``resolve_active_membership``) et couperait l'accès du propriétaire
-    # légitime à tous ses clubs. Contrôle fait AVANT toute écriture sur le
-    # compte. Message neutre : ne révèle ni l'existence du compte ni
-    # l'autre club. Un compte « parti » (DEPARTED) reste repris normalement.
-    already_member_here = Membership.all_objects.filter(club=club, user__email=normalized_email).exists()
-    if not already_member_here and Membership.all_objects.filter(
-        user__email=normalized_email,
-        status__in=(Membership.Status.ACTIVE, Membership.Status.PENDING),
-    ).exclude(club=club).exists():
+    # ni modifié par un club qui n'a lui-même aucune adhésion en cours avec
+    # lui -- une adhésion « Parti » ne rouvre aucun droit sur les champs
+    # communs du compte (date de naissance, téléphone...), donc ni retrait du
+    # marché ni écriture au journal chez l'autre club. Contrôle fait AVANT
+    # toute écriture. Message neutre : ne révèle ni l'existence du compte ni
+    # l'autre club. Un compte parti de partout reste repris normalement.
+    current = (Membership.Status.ACTIVE, Membership.Status.PENDING)
+    same_account = Membership.all_objects.filter(user__email=normalized_email, status__in=current)
+    if not same_account.filter(club=club).exists() and same_account.exclude(club=club).exists():
         raise PlayerImportError("Ce compte ne peut pas être ajouté à ce club pour le moment.")
 
     platform_user_result = accounts_services.get_or_create_platform_user(
@@ -1144,6 +1147,12 @@ def create_or_update_player(
             actor=added_by,
             club=club,
         )
+        # Date de naissance modifiée par ajout ou import : retrait du marché
+        # si le joueur en est désormais exclu (CDC 4.14, 10.3 n° 65).
+        if "birth_date" in platform_user_result.updated_fields_after:
+            from apps.mercato.services import withdraw_ineligible_player
+
+            withdraw_ineligible_player(user, actor=added_by)
 
     existing_membership = Membership.all_objects.filter(club=club, user=user).first()
 

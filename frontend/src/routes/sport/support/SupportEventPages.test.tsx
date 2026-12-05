@@ -120,6 +120,7 @@ describe("Pages de séance en session de support", () => {
     startSupport();
     vi.mocked(unlockEvent).mockResolvedValue(detail());
     view();
+    expect(await screen.findByText(/Consultation de support, en lecture seule/)).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: "Déverrouiller" }));
     const dialog = screen.getByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Déverrouiller" }));

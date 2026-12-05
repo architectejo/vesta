@@ -537,13 +537,26 @@ def is_event_locked(event: Event, *, now: Optional[datetime] = None) -> bool:
     return event.event_date < _club_today(event.club, now=now)
 
 
-def ensure_event_writable(event: Event, *, actor) -> None:
-    """Lève :class:`EventLockedError` si l'événement est verrouillé, sauf
-    pour un Superuser (CDC 4.7). Appelée par tout service qui écrit sur
-    ``Attendance``/``TeamAssignment``/``Incident`` (schema §5.1)."""
+SUPERUSER_NO_WRITE_MESSAGE = (
+    "Le support déverrouille et re-verrouille : ce sont les responsables du club qui corrigent."
+)
+
+
+def _ensure_not_superuser(actor) -> None:
+    """Le Superuser ne corrige jamais lui-même un événement, déverrouillé ou
+    non (CDC 4.7, 10.3 n° 198, décision du client du 04/12/2026)."""
 
     if getattr(actor, "is_superuser", False):
-        return
+        raise SportPermissionError(SUPERUSER_NO_WRITE_MESSAGE)
+
+
+def ensure_event_writable(event: Event, *, actor) -> None:
+    """Refuse le Superuser (:class:`SportPermissionError`) puis tout acteur sur
+    un événement verrouillé (:class:`EventLockedError`, CDC 4.7). Appelée par
+    tout service qui écrit sur ``Attendance``/``TeamAssignment``/``Incident``
+    (schema §5.1)."""
+
+    _ensure_not_superuser(actor)
     if is_event_locked(event):
         raise EventLockedError(
             "Cet événement est verrouillé : il n'est modifiable que le jour même (CDC 4.7). "
@@ -911,9 +924,7 @@ def correct_arrival_time(*, attendance: Attendance, new_arrived_at: datetime, ac
 
     event = attendance.event
     ensure_event_writable(event, actor=actor)
-    if not getattr(actor, "is_superuser", False) and not has_any_role(
-        actor, COACHING_STAFF_ROLES, club=attendance.club
-    ):
+    if not has_any_role(actor, COACHING_STAFF_ROLES, club=attendance.club):
         raise SportPermissionError("Seul le Coach (ou son assistant) corrige l'heure d'arrivée.")
     _ensure_arrival_time_valid(event, new_arrived_at)
 
@@ -935,6 +946,9 @@ def correct_arrival_time(*, attendance: Attendance, new_arrived_at: datetime, ac
     }
     attendance.arrived_at = new_arrived_at
     attendance.status = new_status
+    # Présent ou en retard : le motif d'absence n'a plus d'objet (jamais
+    # copié dans le journal).
+    attendance.excused_reason = ""
     attendance.marked_by = actor
     attendance.save()
     log_action(
@@ -963,9 +977,14 @@ def mark_excused_absence(
     *, event: Event, membership: Membership, reason: str, marked_by, audit_extra: Optional[dict] = None
 ) -> Attendance:
     """Absence excusée (blessé, voyage, autre) : reste une absence, mais
-    distinguée dans les statistiques (CDC 4.7)."""
+    distinguée dans les statistiques (CDC 4.7). Motif obligatoire
+    (sport-seance.md §4.1) : sur un joueur déjà excusé, un envoi sans motif
+    n'efface donc jamais celui que l'auteur ne lit pas ; un nouveau motif le
+    remplace."""
 
     ensure_event_writable(event, actor=marked_by)
+    if not (reason or "").strip():
+        raise SportValidationError("Choisissez un motif.")
     attendance, _created = _upsert_attendance(
         event=event,
         membership=membership,
@@ -1010,9 +1029,7 @@ def assign_team(*, session: Session, membership: Membership, team: str, assigned
     existing = TeamAssignment.all_objects.filter(club=session.club_id, session=session, membership=membership).first()
 
     if existing is None and attendance.status == Attendance.Status.LATE_ABSENT:
-        if not getattr(assigned_by, "is_superuser", False) and not has_any_role(
-            assigned_by, _LATE_PLACERS, club=session.club
-        ):
+        if not has_any_role(assigned_by, _LATE_PLACERS, club=session.club):
             raise SportPermissionError("Seuls le Coach (ou son assistant) et le Capitaine placent un retardataire.")
 
     if existing is not None:
@@ -1117,8 +1134,6 @@ _MAX_PLAYERS_ON_FIELD = 11
 
 
 def _ensure_team_formation_permission(actor, *, club) -> None:
-    if getattr(actor, "is_superuser", False):
-        return
     if not has_any_role(actor, _TEAM_FORMATION_AND_PLACEMENT_ROLES, club=club):
         raise SportPermissionError(
             "Réservé au Président, au Coach (ou son assistant) ou au Capitaine."
@@ -1517,33 +1532,25 @@ BULK_ATTENDANCE_MAX_ITEMS = 100
 
 EXCUSE_REASON_LABELS = {"injured": "Blessé", "travel": "Voyage", "other": "Autre"}
 
-# Libellés fermés qui ne disent rien de la santé : visibles de tous, sans précision.
-EXCUSE_LABELS_OPEN_TO_ALL = (EXCUSE_REASON_LABELS["travel"], EXCUSE_REASON_LABELS["other"])
-
-
 def visible_excuse_reason(reason: str, *, viewer, concerned_user_id, club, viewer_roles=None) -> str:
-    """Part du motif d'absence excusée que ``viewer`` peut lire.
+    """Motif d'absence excusée tel que ``viewer`` peut le lire.
 
-    Position PROVISOIRE la plus prudente (CLAUDE.md §1 et règle n° 11 ; specs
-    contradictoires, à faire trancher par le client) : « Blessé » et toute
-    précision ou texte libre ne vont qu'au joueur concerné et au Médecin du
-    club ; les autres ne reçoivent que « Voyage » ou « Autre », sans
-    précision ; le Superuser ne reçoit rien (10.2 n° 137, 10.3 n° 198)."""
+    Décision du client du 04/12/2026 (CDC 4.7, 10.3 n° 200 ; CLAUDE.md règle
+    n° 11) : seuls le joueur concerné et le Médecin du club lisent le motif,
+    « Voyage » et « Autre » compris. Tous les autres, Coach compris, ne
+    reçoivent rien (« Absent excusé ») ; le Superuser non plus (10.2 n° 137).
+    Point de filtrage UNIQUE."""
 
     if not reason or getattr(viewer, "is_superuser", False):
         return ""
     if viewer.pk == concerned_user_id:
         return reason
-    label = reason.split(" : ", 1)[0].strip()
-    public = label if label in EXCUSE_LABELS_OPEN_TO_ALL else ""
-    if public == reason:
-        return reason
     roles = viewer_roles if viewer_roles is not None else get_active_roles(viewer, club=club)
-    return reason if MembershipRole.Role.DOCTOR in roles else public
+    return reason if MembershipRole.Role.DOCTOR in roles else ""
 
 
 def _is_coaching_staff(actor, club) -> bool:
-    return bool(getattr(actor, "is_superuser", False)) or has_any_role(actor, COACHING_STAFF_ROLES, club=club)
+    return has_any_role(actor, COACHING_STAFF_ROLES, club=club)
 
 
 def _bulk_prepare(event: Event, items, actor):
@@ -1557,9 +1564,10 @@ def _bulk_prepare(event: Event, items, actor):
         raise SportValidationError(
             f"Un envoi ne peut pas dépasser {BULK_ATTENDANCE_MAX_ITEMS} joueurs. Envoyez plusieurs lots."
         )
-    if not getattr(actor, "is_superuser", False) and is_event_locked(event):
+    _ensure_not_superuser(actor)
+    if is_event_locked(event):
         raise EventLockedError(
-            "Cette séance est verrouillée depuis minuit. Seul le support peut la corriger, "
+            "Cette séance est verrouillée depuis minuit. Seul le support peut la déverrouiller, "
             "à la demande du Président."
         )
     # Ordre de sélection (selection_rank), puis ordre d'envoi ; tri stable.
@@ -1870,14 +1878,16 @@ def _refresh_result_post(*, match: Match, sheet: MatchSheet, actor, before_score
 
 def set_match_score(*, match: Match, score_home: int, score_away: int, filled_by) -> MatchSheet:
     """Saisie du score (CDC 4.8). Verrouillé après minuit (fuseau du club ;
-    décision du client du 16/11/2026), sauf Superuser en session de support.
+    décision du client du 16/11/2026) tant que le Superuser ne l'a pas
+    déverrouillé ; le Superuser ne le saisit jamais (CDC 4.7, 10.3 n° 198).
     Les buts et passes, eux, restent modifiables après coup. Si le résultat
     a déjà été publié, le post existant est mis à jour."""
 
-    if not getattr(filled_by, "is_superuser", False) and is_event_locked(match.event):
+    _ensure_not_superuser(filled_by)
+    if is_event_locked(match.event):
         raise EventLockedError(
             "Ce match est verrouillé depuis minuit : son score ne peut plus être modifié. "
-            "Seul le support peut le corriger, à la demande du Président."
+            "Seul le support peut le déverrouiller, à la demande du Président."
         )
     sheet = MatchSheet.all_objects.filter(club=match.club_id, match=match).first()
     if sheet is None:

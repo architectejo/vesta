@@ -124,7 +124,7 @@ Pas de confirmation à l'octroi ; confirmation uniquement pour la révocation. B
 ### 4.6 Actions du menu « … »
 
 - **Télécharger mes données** (7.5) : bouton en état `loading` puis téléchargement du fichier. Erreur : message réseau standard.
-- **Déconnecter tous mes appareils** (7.1) : ConfirmDialog « Déconnecter tous vos appareils ? Vous devrez vous reconnecter partout, y compris ici. » — « Déconnecter ».
+- **Déconnecter tous mes appareils** (7.1) : ConfirmDialog « Déconnecter tous vos appareils ? Vous devrez vous reconnecter partout, y compris ici. » — « Déconnecter ». Si des saisies ne sont pas envoyées, la modale de `comptes-connexion.md` §4.3 s'ouvre avant toute révocation.
 - **Demander la suppression de mon compte** (7.5) : ConfirmDialog « Demander la suppression de votre compte ? Vos écritures financières seront conservées de façon anonyme, comme la loi l'exige. » — TextArea « Motif (facultatif) » — « Envoyer la demande ». Succès : « Demande envoyée. »
 
 ## 5. États

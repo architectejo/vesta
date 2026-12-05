@@ -22,7 +22,7 @@ Route `/matchs/{id}`. Depuis la modale « Match » (espace coach, accueil, page 
 
 **Superuser en session de support (10.3 n° 198)** : la même route affiche une vue de support distincte (`superuser-espace.md` §4.4) : en-tête, « Score », « Composition », « Pointage » en lecture, « Déverrouiller » (motif) et « Re-verrouiller » ; aucune autre action, aucune donnée médicale ni motif d'absence.
 
-**File hors connexion (6.6, 10.3 n° 199)** : les pointages et déclarations de blessure mis en file (seules saisies de la page qui passent aujourd'hui par la file commune) sont rattachés à leur auteur et à son club, affichés et rejoués seulement sous ce même compte ; conservés sur l'appareil à l'expiration de la session ou à la déconnexion ; une saisie d'un autre compte ou sans auteur connu est gardée et jamais envoyée (même mécanisme que `sport-seance.md` §3).
+**File hors connexion (6.6, 10.3 n° 199)** : les pointages et déclarations de blessure mis en file (seules saisies de la page qui passent aujourd'hui par la file commune) sont rattachés à leur auteur et à son club, affichés et rejoués seulement sous ce même compte ; conservés sur l'appareil à l'expiration de la session ; à la déconnexion volontaire, après avertissement (`comptes-connexion.md` §4.3), les déclarations de blessure sont effacées et les pointages conservés ; une saisie d'un autre compte ou sans auteur connu est gardée et jamais envoyée (même mécanisme que `sport-seance.md` §3).
 
 ## 3. Structure de la page
 

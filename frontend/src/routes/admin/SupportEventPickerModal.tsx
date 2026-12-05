@@ -51,6 +51,9 @@ export function SupportEventPickerModal({
   return (
     <Modal open onClose={onClose} title="Séances et matchs" subtitle={session.clubName} size="md" hideFooter>
       <div className="space-y-3">
+        <p className="text-sm text-text-muted">
+          Lecture seule : sur une séance ou un match, vous pouvez uniquement déverrouiller puis re-verrouiller.
+        </p>
         <Tabs
           label="Type d'événement"
           value={tab}

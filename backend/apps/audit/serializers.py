@@ -119,9 +119,10 @@ class AuditLogListSerializer(AuditLogSerializer):
 
 
 def _without_excuse_reason(entry: AuditLog, data):
-    """Le motif d'une absence excusée (« blessé ») n'est pas servi au
-    Superuser (10.2 n° 137, 10.3 n° 198). Masqué à la lecture : l'entrée
-    enregistrée reste intacte (journal en ajout seul)."""
+    """Le motif d'une absence excusée n'est lu que par le joueur concerné et
+    le Médecin du club (décision du client du 04/12/2026, 10.3 n° 200) : il
+    n'est jamais servi au Superuser, seul lecteur du journal. Masqué à la
+    lecture : l'entrée enregistrée reste intacte (journal en ajout seul)."""
 
     if not (entry.action_type or "").startswith("sport.attendance") or not isinstance(data, dict):
         return data

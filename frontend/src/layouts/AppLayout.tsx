@@ -157,8 +157,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
       : "";
 
   async function handleLogout(): Promise<void> {
-    await auth.logout();
-    navigate("/connexion");
+    if (await auth.logout()) navigate("/connexion");
   }
 
   return (

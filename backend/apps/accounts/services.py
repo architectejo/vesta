@@ -1059,6 +1059,8 @@ def update_personal_info(
     journalise.
     """
 
+    from apps.mercato.services import withdraw_ineligible_player
+
     before = _personal_info_snapshot(user)
 
     user.first_name = first_name
@@ -1067,16 +1069,19 @@ def update_personal_info(
     user.birth_date = birth_date
     user.weight_kg = weight_kg
     user.height_cm = height_cm
-    user.save(update_fields=["first_name", "last_name", "phone", "birth_date", "weight_kg", "height_cm"])
-
-    log_action(
-        actor=user,
-        club=None,
-        action_type="accounts.profile.personal_info_updated",
-        obj=user,
-        before=before,
-        after=_personal_info_snapshot(user),
-    )
+    with transaction.atomic():
+        user.save(update_fields=["first_name", "last_name", "phone", "birth_date", "weight_kg", "height_cm"])
+        log_action(
+            actor=user,
+            club=None,
+            action_type="accounts.profile.personal_info_updated",
+            obj=user,
+            before=before,
+            after=_personal_info_snapshot(user),
+        )
+        # Date de naissance vidée ou rendant le joueur mineur : retrait du
+        # marché (CDC 4.14, 10.3 n° 65).
+        withdraw_ineligible_player(user, actor=user)
     return user
 
 

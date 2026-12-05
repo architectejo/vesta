@@ -36,7 +36,7 @@ Trésorier, Trésorier adjoint et Intendant ont « — » sur la ligne « Séanc
 
 **Bandeaux** : hors connexion (« Vous êtes hors connexion. Les pointages sont enregistrés sur ce téléphone et seront envoyés au retour du réseau. ») ; verrouillage (message standard).
 
-**File hors connexion (6.6, 10.3 n° 199)** : chaque pointage ou déclaration de blessure mis en file est rattaché à l'utilisateur et au club qui l'ont saisi. La file n'est affichée (badge « En file ») et rejouée que sous ce même compte et ce même club ; à l'expiration de la session, elle reste sur l'appareil et repart à la reconnexion du même compte. Une saisie d'un autre compte, ou plus ancienne et sans auteur connu, est conservée mais jamais envoyée. La déconnexion ne vide pas la file. Refus de l'API au rejeu : toast « Le pointage de {nom} n'a pas été retenu : {message de l'API} ».
+**File hors connexion (6.6, 10.3 n° 199)** : chaque pointage ou déclaration de blessure mis en file est rattaché à l'utilisateur et au club qui l'ont saisi. La file n'est affichée (badge « En file ») et rejouée que sous ce même compte et ce même club ; à l'expiration de la session, elle reste sur l'appareil et repart à la reconnexion du même compte. Une saisie d'un autre compte, ou plus ancienne et sans auteur connu, est conservée mais jamais envoyée. Déconnexion **volontaire** (décision du client du 04/12/2026) : après avertissement (`comptes-connexion.md` §4.3), les déclarations de blessure de ce compte sont effacées et les pointages restent. Un pointage mis en file ne contient que le joueur, les heures et un identifiant anti-doublon : aucun motif (une absence excusée exige une connexion). Refus de l'API au rejeu : toast « Le pointage de {nom} n'a pas été retenu : {message de l'API} ».
 
 **Bascule de vues** (`Tabs` collants sous l'en-tête sur mobile) : « Pointage » · « Équipes A/B » · « Bilan ».
 
@@ -50,7 +50,7 @@ Trésorier, Trésorier adjoint et Intendant ont « — » sur la ligne « Séanc
    - avatar 40 px, nom, « n° {numéro} · {poste} » ;
    - à droite, si non pointé : bouton secondaire `sm` **« Arrivé »** (zone 44 px) ;
    - si pointé : heure « 07:42 » + `StatusBadge` « Présent » (vert) ou « En retard · compté absent » (rouge) ; rang d'arrivée « #{rang} » en 13 px muted. Le complément « compté absent » vient de l'API, selon le réglage du club (10.2 n° 25 : configurable par club, compté absent par défaut). Si le club a choisi de ne pas compter le retard comme une absence, l'API renvoie « En retard » seul, en orange (proposition : ce n'est alors plus une absence). L'interface ne décide pas du comptage elle-même ;
-   - si absence excusée : `StatusBadge` « Absent excusé » + motif tel que servi par l'API : complet pour le joueur concerné et le Médecin ; « Voyage » ou « Autre » sans précision pour les autres ; rien pour « Blessé », un texte libre ou le Superuser (provisoire, non tranché, 10.3 n° 200).
+   - si absence excusée : `StatusBadge` « Absent excusé » + motif tel que servi par l'API : complet pour le joueur concerné et le Médecin seulement ; pour tous les autres, « Voyage » et « Autre » compris, le motif est vide et la ligne affiche « Absent excusé » seul (décision du client du 04/12/2026, 10.3 n° 200).
    - Un joueur en dette, suspendu, inapte ou en attente d'adhésion **peut être pointé** (le pointage est une présence) ; un petit badge de statut rappelle qu'il ne pourra pas être réparti (voir 3.2). Le libellé de ce badge suit le tableau du §3.2 ter : « Indisponible » en gris pour le Capitaine et les joueurs, le motif pour les rôles qui y ont droit.
 4. Appui sur « Arrivé » : enregistrement immédiat de l'heure exacte du téléphone (mise à jour optimiste, indicateur 16 px sur la ligne), la ligne quitte le filtre « Non pointés » avec une courte animation, toast « {prénom} pointé à {07:42}. » avec action « Annuler » (5 s).
 5. Appui sur le reste de la ligne → modale « Pointage de {nom} ».
@@ -115,7 +115,8 @@ Footer.
 - Lecture : heure d'arrivée, statut, rang.
 - Coach, jour même :
   - « Heure d'arrivée » (TimeField) — « L'heure doit être comprise dans la journée de la séance. » ; « L'heure ne peut pas être dans le futur. » (tolérance de 2 minutes, 10.3 n° 194). Le statut Présent / En retard est recalculé par l'API.
-  - Bouton secondaire « Marquer absent excusé » → sous-formulaire : « Motif » (SegmentedControl : Blessé / Voyage / Autre), « Précision (facultatif) ».
+  - Bouton secondaire « Marquer absent excusé » (ou « Remplacer le motif » si déjà excusé) → sous-formulaire : « Motif » (SegmentedControl : Blessé / Voyage / Autre, **aucun présélectionné**, « Choisissez un motif. »), « Précision (facultatif) », aide « Seuls le joueur concerné et le Médecin lisent le motif. » complétée, si déjà excusé, de « En enregistrant, vous remplacez le motif déjà saisi, même s'il ne vous est pas affiché. » ; « Garder le motif actuel » referme sans rien envoyer.
+  - Sans heure d'arrivée (absent excusé), le champ heure est vide : « Enregistrer » affiche « Saisissez l'heure d'arrivée. » et n'envoie rien.
   - *Reporté après le Lot 5, voir `docs/backlog-post-mvp.md` (entrée 3) — non livrable au Lot 3* : menu « … » « Retirer le pointage » (ConfirmDialog « Retirer le pointage de {nom} ? Il repassera « non pointé » et quittera son équipe. » — « Retirer »).
 - Pied : « Annuler » / « Enregistrer ». Succès : « Pointage corrigé. »
 

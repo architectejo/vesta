@@ -327,7 +327,8 @@ export function BulkExcuseModal({
     >
       <div className="space-y-3">
         <p className="text-xs text-text-muted">
-          Une absence excusée reste une absence ; elle est distinguée dans les statistiques.
+          Une absence excusée reste une absence ; elle est distinguée dans les statistiques. Seuls le joueur concerné et
+          le Médecin lisent le motif.
         </p>
         <SegmentedControl
           label="Motif"

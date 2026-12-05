@@ -52,7 +52,7 @@ Raison du « Non » pour les coéquipiers : la matrice 2.4 donne « P » au joue
    - « Excusés » {n} (pastille grise) ;
    - « Écart avec la moyenne » : « +6 points par rapport aux 10 dernières séances » / « −4 points… » (texte, sans flèche colorée seule). Masquée s'il y a moins de 3 séances antérieures.
 2. **Barre de répartition** : une barre horizontale 100 % empilée (`StackedBar`, 16 px de haut) Présents / En retard / Excusés / Absents, chaque segment avec son libellé et son nombre en légende sous la barre (jamais la couleur seule).
-3. **Listes** (dépliables, repliées par défaut à 360 px) : « En retard ({n}) » (avatar 32, nom, heure d'arrivée) ; « Excusés ({n}) » (avatar, nom, motif servi par l'API — jamais de précision ni de détail médical ; **position provisoire, à trancher par le client** : « Blessé » n'est visible que du joueur concerné et du Médecin du club, « Voyage » et « Autre » restent visibles comme avant, rien pour le Superuser ; sans motif, la ligne ne porte que le nom) ; « Absents ({n}) » (avatar, nom). 5 lignes puis « Voir plus » (3.3).
+3. **Listes** (dépliables, repliées par défaut à 360 px) : « En retard ({n}) » (avatar 32, nom, heure d'arrivée) ; « Excusés ({n}) » (avatar, nom, motif servi par l'API — jamais de précision ni de détail médical ; **décision du client du 04/12/2026, 10.3 n° 200** : seuls le joueur concerné et le Médecin du club lisent le motif, « Voyage » et « Autre » compris ; sans motif, la ligne, sous le titre « Excusés », ne porte que le nom) ; « Absents ({n}) » (avatar, nom). 5 lignes puis « Voir plus » (3.3).
 4. Clic sur une tuile → la liste correspondante se déplie et défile à l'écran (pas de modale supplémentaire).
 
 **Définitions (calculées par l'API, jamais par l'interface)** :

@@ -90,3 +90,15 @@ describe("OfferDetailModal — offre bloquée vue par le Coach ou le DS du club 
     expect(text).not.toMatch(/dette|régularis|\d+[.,]\d{2}/i);
   });
 });
+
+describe("OfferDetailModal — offre annulée", () => {
+  it("badge « Annulée », phrase claire, aucune action ni annonce de frais", async () => {
+    vi.mocked(getOffer).mockResolvedValue(offer({ status: "cancelled", player_decision_at: null }));
+    renderModal(TARGET.id);
+
+    expect(await screen.findByText("Cette offre n'est plus valable.")).toBeInTheDocument();
+    expect(screen.getByText("Annulée")).toBeInTheDocument();
+    expect(screen.queryByText(/frais d'adhésion/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Accepter|Refuser|Contribuer/ })).not.toBeInTheDocument();
+  });
+});

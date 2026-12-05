@@ -176,12 +176,22 @@ def serialize_offer(offer: TransferOffer, *, viewer, viewer_club) -> dict:
     # bloquée ne laisse filtrer aucune donnée financière.
     show_amount = blocked and sees_debt
 
+    player = serialize_public_player(offer.target_membership)
+    # Hors du club du joueur : jamais l'âge sur une offre annulée ni pour un
+    # joueur exclu du marché (même valeur vide qu'il soit mineur ou sans date).
+    if (
+        offer.target_membership.user_id != getattr(viewer, "id", None)
+        and getattr(viewer_club, "id", None) != offer.origin_club_id
+        and (offer.status == TransferOffer.Status.CANCELLED or not is_market_eligible(offer.target_membership))
+    ):
+        player["age"] = None
+
     return {
         "id": offer.pk,
         "status": _offer_status_for_viewer(offer, sees_debt=sees_debt),
         "origin_club": _club_brief(offer.origin_club),
         "target_club": _club_brief(offer.target_club),
-        "player": serialize_public_player(offer.target_membership),
+        "player": player,
         "message": offer.message,
         "conditions": offer.conditions,
         "membership_fee_due_at_target": offer.membership_fee_due_at_target,

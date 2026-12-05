@@ -44,16 +44,26 @@ export function AttendanceDetailModal({
 }: AttendanceDetailModalProps) {
   const tz = useClubTimeZone();
   const [mode, setMode] = useState<"view" | "excuse">("view");
-  const [time, setTime] = useState(formatTime(attendance.arrived_at, tz) || "00:00");
-  const [motive, setMotive] = useState<(typeof EXCUSE_MOTIVES)[number]["value"]>("Blessé");
+  // Sans heure d'arrivée (absence excusée), le champ reste vide : jamais une
+  // heure inventée qui transformerait l'absence en présence.
+  const [time, setTime] = useState(formatTime(attendance.arrived_at, tz));
+  // Aucun motif présélectionné : celui déjà enregistré peut être masqué à ce
+  // lecteur (10.3 n° 200), il n'est remplacé que sur un choix explicite.
+  const [motive, setMotive] = useState<(typeof EXCUSE_MOTIVES)[number]["value"] | null>(null);
+  const [motiveError, setMotiveError] = useState<string | undefined>(undefined);
   const [detail, setDetail] = useState("");
   const [error, setError] = useState<string | undefined>(undefined);
   const [submitting, setSubmitting] = useState(false);
 
   const canEdit = canCorrectTime && !isLocked;
+  const isExcused = attendance.status === "excused_absent";
 
   async function handleSaveTime(): Promise<void> {
     setError(undefined);
+    if (!time) {
+      setError("Saisissez l'heure d'arrivée.");
+      return;
+    }
     setSubmitting(true);
     try {
       await correctAttendanceTime(attendance.id, combineDateTimeToIso(eventDate, time, tz));
@@ -67,11 +77,15 @@ export function AttendanceDetailModal({
 
   async function handleExcuse(): Promise<void> {
     setError(undefined);
+    if (!motive) {
+      setMotiveError("Choisissez un motif.");
+      return;
+    }
     setSubmitting(true);
     try {
       await excuseSessionAttendance(sessionId, {
         membership_id: attendance.membership_id,
-        reason: detail ? `${motive} : ${detail}` : motive,
+        reason: detail.trim() ? `${motive} : ${detail.trim()}` : motive,
       });
       onUpdated();
     } catch (err) {
@@ -117,7 +131,7 @@ export function AttendanceDetailModal({
               Heure d'arrivée : {formatTime(attendance.arrived_at, tz) || "—"}
               {arrivalRank ? ` · rang #${arrivalRank}` : ""}
             </p>
-            {attendance.excused_reason ? (
+            {isExcused && attendance.excused_reason ? (
               <p className="text-sm text-text-muted">Motif : {attendance.excused_reason}</p>
             ) : null}
           </div>
@@ -138,15 +152,37 @@ export function AttendanceDetailModal({
               </label>
               <p className="text-xs text-text-muted">L'heure doit être comprise dans la journée de la séance.</p>
               <Button variant="secondary" size="sm" onClick={() => setMode("excuse")}>
-                Marquer absent excusé
+                {isExcused ? "Remplacer le motif" : "Marquer absent excusé"}
               </Button>
             </>
           ) : (
             <div className="space-y-3 rounded-md border border-border p-3">
-              <SegmentedControl label="Motif" value={motive} onChange={setMotive} options={[...EXCUSE_MOTIVES]} />
+              <p className="text-xs text-text-muted">
+                Seuls le joueur concerné et le Médecin lisent le motif.
+                {isExcused ? " En enregistrant, vous remplacez le motif déjà saisi, même s'il ne vous est pas affiché." : ""}
+              </p>
+              <SegmentedControl
+                label="Motif"
+                value={motive}
+                onChange={(value) => {
+                  setMotive(value);
+                  setMotiveError(undefined);
+                }}
+                options={[...EXCUSE_MOTIVES]}
+                error={motiveError}
+              />
               <TextField label="Précision" optional value={detail} onChange={setDetail} />
-              <Button variant="ghost" size="sm" onClick={() => setMode("view")}>
-                Annuler l'absence excusée
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setMode("view");
+                  setMotive(null);
+                  setMotiveError(undefined);
+                  setDetail("");
+                }}
+              >
+                {isExcused ? "Garder le motif actuel" : "Annuler l'absence excusée"}
               </Button>
             </div>
           )

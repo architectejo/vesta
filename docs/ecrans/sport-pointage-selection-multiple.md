@@ -98,7 +98,7 @@ Pourquoi une confirmation alors que le pointage unitaire n'en a pas : le pointag
 
 | Champ | Composant | Obligatoire | Règle / erreur |
 | --- | --- | --- | --- |
-| Motif | `SegmentedControl` : Blessé / Voyage / Autre | Oui | Mêmes valeurs que la modale unitaire (`sport-seance.md` §4.1). « Choisissez un motif. » |
+| Motif | `SegmentedControl` : Blessé / Voyage / Autre | Oui | Mêmes valeurs que la modale unitaire (`sport-seance.md` §4.1). « Choisissez un motif. » Mention dans la modale : « Seuls le joueur concerné et le Médecin lisent le motif. » (10.3 n° 200) |
 | Précision (facultatif) | `TextArea` | Non | 200 caractères max. Aide : « Ce texte est le même pour tous les joueurs cochés. N'y écrivez aucun détail médical. » |
 
 - Rappel en tête : « Une absence excusée reste une absence ; elle est distinguée dans les statistiques. » (4.7)

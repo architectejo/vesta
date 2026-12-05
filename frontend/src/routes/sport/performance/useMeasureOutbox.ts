@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../../api/client";
 import {
@@ -79,6 +79,17 @@ export function useMeasureOutbox() {
     refusedRef.current = next;
     setRefused(next);
     writeRefused(next);
+  }, []);
+
+  // Liste modifiée par un autre onglet : relue, pour ne pas la réécrire périmée.
+  useEffect(() => {
+    function handleStorage(event: StorageEvent) {
+      if (event.key !== null && event.key !== REFUSED_MEASURES_KEY) return;
+      refusedRef.current = readRefused();
+      setRefused(refusedRef.current);
+    }
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
   }, []);
 
   const addRefused = useCallback(
